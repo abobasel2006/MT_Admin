@@ -25,7 +25,7 @@
     }
     * { box-sizing: border-box; font-family: 'Tajawal', sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 18px; }
-    .wrap { max-width: 1220px; margin: 0 auto; display: grid; gap: 16px; }
+    .wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 16px; }
     .top {
       background: var(--card); border: 1px solid var(--border); border-radius: 16px;
       padding: 14px 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
@@ -38,7 +38,7 @@
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; display: grid; gap: 12px; }
     .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
     input, select { background: #091224; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; width: 100%; }
-    button { border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; cursor: pointer; }
+    button { border: 0; border-radius: 10px; padding: 8px 11px; font-weight: 700; cursor: pointer; }
     .btn-gold { background: var(--gold); color: #091120; }
     .btn-ok { background: var(--ok); color: #fff; }
     .btn-err { background: var(--err); color: #fff; }
@@ -51,7 +51,7 @@
     .modal-box { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; max-width: 720px; width: 100%; display: grid; gap: 12px; }
     .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
     .photos img { width: 100%; border-radius: 12px; border: 1px solid var(--border); }
-    .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -258,8 +258,48 @@
     }
 
     async function deleteCar(carId) {
-      if (!confirm("حذف السيارة؟")) return;
+      if (!confirm("حذف السيارة بالكامل؟")) return;
       await rootRef.child(`cars/${carId}`).remove();
+    }
+
+    async function removeDriver(carId, shift) {
+      const car = state.cars?.[carId];
+      const slot = shift === "day" ? car?.dayDriver : car?.nightDriver;
+      if (!slot?.name) return alert("لا يوجد سائق مسجل في هذا الشفت");
+      if (!confirm(`حذف السائق (${slot.name}) من الشفت ${shift === "day" ? "النهاري" : "الليلي"}؟`)) return;
+      await rootRef.child(`cars/${carId}/${shift}Driver`).set({
+        name: "", phone: "", rate: state.settings?.defaultRate || 1000
+      });
+    }
+
+    async function addDriverHours(carId, shift) {
+      const car = state.cars?.[carId];
+      const slot = shift === "day" ? car?.dayDriver : car?.nightDriver;
+      if (!slot?.name) return alert("لا يوجد سائق مسجل في هذا الشفت");
+      const input = prompt(`إضافة ساعات للسائق (${slot.name}) في الأسبوع الحالي (مثال: 2.5 أو -1):`, "1");
+      if (input === null) return;
+      const hours = Number(input);
+      if (!Number.isFinite(hours) || hours === 0) return alert("أدخل عدداً صحيحاً غير صفر");
+
+      const now = Date.now();
+      const shiftId = rootRef.child("shifts").push().key;
+      await rootRef.child(`shifts/${shiftId}`).set({
+        id: shiftId,
+        carId,
+        carName: getCarLabel(car, carId),
+        shift,
+        driverKey: `${carId}_${shift}`,
+        driverName: slot.name,
+        weekKey: getWeekKey(now),
+        startTime: now,
+        endTime: now,
+        hours: Number(hours.toFixed(2)),
+        startPhoto: "",
+        endPhoto: "",
+        manualHours: true,
+        endedBy: "admin"
+      });
+      alert(`تمت إضافة ${hours} ساعة للسائق ${slot.name}`);
     }
 
     async function transferDriver(fromCarId, shift) {
@@ -280,18 +320,27 @@
       await rootRef.update(updates);
     }
 
+    function renderDriverCell(car, shift) {
+      const slot = shift === "day" ? car.dayDriver : car.nightDriver;
+      const label = shift === "day" ? "نهاري" : "ليلي";
+      const rate = slot?.rate || state.settings?.defaultRate || 1000;
+      return `
+        <div><strong>${slot?.name || "-"}</strong> <small>(${slot?.phone || ""})</small></div>
+        <div class="actions">
+          <input type="number" style="width:92px" title="أجر الساعة (${label})" value="${rate}" onchange="setDriverRate('${car.id}','${shift}',this.value)" />
+          <button class="btn-ok" onclick="addDriverHours('${car.id}','${shift}')">+ ساعات</button>
+          <button class="btn-ghost" onclick="transferDriver('${car.id}','${shift}')">نقل</button>
+          <button class="btn-err" onclick="removeDriver('${car.id}','${shift}')">حذف سائق</button>
+        </div>
+      `;
+    }
+
     function renderCars() {
       const rows = Object.values(state.cars || {}).map(c => `<tr>
         <td><strong>${getCarLabel(c, c.id)}</strong></td>
-        <td>${c.dayDriver?.name || "-"} <small>(${c.dayDriver?.phone || ""})</small><br>
-          <input type="number" style="width:95px;margin-top:4px" value="${c.dayDriver?.rate || state.settings?.defaultRate || 1000}" onchange="setDriverRate('${c.id}','day',this.value)" />
-          <button class="btn-ghost" onclick="transferDriver('${c.id}','day')">نقل</button>
-        </td>
-        <td>${c.nightDriver?.name || "-"} <small>(${c.nightDriver?.phone || ""})</small><br>
-          <input type="number" style="width:95px;margin-top:4px" value="${c.nightDriver?.rate || state.settings?.defaultRate || 1000}" onchange="setDriverRate('${c.id}','night',this.value)" />
-          <button class="btn-ghost" onclick="transferDriver('${c.id}','night')">نقل</button>
-        </td>
-        <td><button class="btn-err" onclick="deleteCar('${c.id}')">حذف</button></td>
+        <td>${renderDriverCell(c, "day")}</td>
+        <td>${renderDriverCell(c, "night")}</td>
+        <td><button class="btn-err" onclick="deleteCar('${c.id}')">حذف سيارة</button></td>
       </tr>`).join("");
       document.getElementById("carsTable").innerHTML = rows || `<tr><td colspan="4">لا توجد سيارات</td></tr>`;
     }
@@ -395,7 +444,7 @@
           <td>${g.driverName}</td><td>${g.carName}</td><td>${g.hours.toFixed(2)}</td><td>${rate}</td>
           <td>
             <input type="number" style="width:95px" value="${bonus}" onchange="setBonus('${weekKey}','${g.driverKey}',this.value)" />
-            <div class="actions" style="margin-top:4px">
+            <div class="actions">
               <button class="btn-ok" onclick="quickAdjustBonus('${weekKey}','${g.driverKey}',5000)">+5000</button>
               <button class="btn-warn" onclick="quickAdjustBonus('${weekKey}','${g.driverKey}',-5000)">-5000</button>
               <button class="btn-ghost" onclick="setBonus('${weekKey}','${g.driverKey}',0)">تصفير</button>
