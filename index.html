@@ -25,13 +25,15 @@
     }
     * { box-sizing: border-box; font-family: 'Tajawal', sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 18px; }
-    .wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 16px; }
+    .wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
     .top {
       background: var(--card); border: 1px solid var(--border); border-radius: 16px;
       padding: 14px 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
     }
     .badge { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(22,163,74,0.16); color: #6ee7b7; }
     .badge.off { background: rgba(220,38,38,0.16); color: #fca5a5; }
+    .pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--card-2); color: var(--gold-2); }
+    .pill.done { background: rgba(22,163,74,0.2); color: #86efac; }
     .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
     .tab { background: var(--card); color: var(--muted); border: 1px solid var(--border); padding: 10px 14px; border-radius: 12px; font-weight: 700; cursor: pointer; }
     .tab.active { background: var(--gold); color: #091120; border-color: transparent; }
@@ -52,6 +54,10 @@
     .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
     .photos img { width: 100%; border-radius: 12px; border: 1px solid var(--border); }
     .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .summary-bar { display: flex; flex-wrap: wrap; gap: 10px; }
+    .summary-box { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; min-width: 170px; }
+    .summary-box small { color: var(--muted); display: block; font-size: 12px; }
+    .summary-box strong { color: var(--gold-2); font-size: 17px; }
   </style>
 </head>
 <body>
@@ -101,25 +107,53 @@
     <div id="tab-active" class="card hidden">
       <h3 style="margin:0">الورديات النشطة لحظياً</h3>
       <table>
-        <thead><tr><th>السيارة</th><th>السائق</th><th>الشفت</th><th>المدة</th><th>إجراء</th></tr></thead>
+        <thead><tr><th>السيارة</th><th>السائق</th><th>الشفت</th><th>وقت البدء</th><th>المدة</th><th>إجراء</th></tr></thead>
         <tbody id="activeTable"></tbody>
       </table>
     </div>
 
     <div id="tab-finance" class="card hidden">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-        <h3 style="margin:0">الأرشيف المالي الأسبوعي (سبت – جمعة)</h3>
-        <input id="weekSelect" type="date" style="width:auto" onchange="renderFinance()" />
+        <div>
+          <h3 style="margin:0">الأرشيف المالي الأسبوعي (سبت – جمعة)</h3>
+          <div id="weekRangeLabel" style="font-size:12px;color:var(--gold-2);margin-top:2px"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <select id="weekArchiveSelect" style="width:auto;min-width:260px" onchange="onSelectArchiveWeek()"></select>
+          <input id="weekSelect" type="date" style="width:auto" onchange="renderFinance()" />
+          <button class="btn-ghost" onclick="exportWeekCSV()">تصدير CSV</button>
+        </div>
       </div>
+
+      <div class="summary-bar">
+        <div class="summary-box"><small>إجمالي ساعات الأسبوع</small><strong id="sumHours">0.00</strong></div>
+        <div class="summary-box"><small>إجمالي الأجور والمكافآت</small><strong id="sumGross">0</strong></div>
+        <div class="summary-box"><small>إجمالي السلف المعتمدة</small><strong id="sumAdvances">0</strong></div>
+        <div class="summary-box"><small>إجمالي الصافي</small><strong id="sumNet">0</strong></div>
+      </div>
+
       <div style="overflow-x:auto">
         <table>
           <thead>
             <tr>
               <th>السائق</th><th>السيارة</th><th>الساعات</th><th>أجر الساعة</th>
-              <th>تعديل/مكافأة</th><th>سلف معتمدة</th><th>الصافي</th><th>العدادات</th><th>تقبيض</th>
+              <th>تعديل/مكافأة</th><th>سلف معتمدة</th><th>الصافي</th><th>العدادات</th><th>الحالة / تقبيض</th>
             </tr>
           </thead>
           <tbody id="financeTable"></tbody>
+        </table>
+      </div>
+
+      <h3 style="margin:10px 0 0">سجل الورديات التفصيلي (وقت البدء والانتهاء)</h3>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>السائق</th><th>السيارة</th><th>الشفت</th><th>وقت البدء</th>
+              <th>وقت الانتهاء</th><th>الساعات</th><th>الحالة</th><th>العدادات</th>
+            </tr>
+          </thead>
+          <tbody id="shiftsLogTable"></tbody>
         </table>
       </div>
     </div>
@@ -189,19 +223,61 @@
     const db = firebase.database();
     const rootRef = db.ref(ROOT_PATH);
 
-    let state = { cars: {}, shifts: {}, activeShifts: {}, advances: {}, chat: {}, adjustments: {}, settings: { defaultRate: 1000 } };
+    let state = { cars: {}, shifts: {}, activeShifts: {}, advances: {}, chat: {}, adjustments: {}, archives: {}, settings: { defaultRate: 1000 } };
+
+    function toLocalDateKey(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function parseDateInput(value) {
+      if (!value) return new Date();
+      if (typeof value === "number") return new Date(value);
+      const parts = String(value).split("-").map(Number);
+      if (parts.length === 3 && parts.every(n => !Number.isNaN(n))) {
+        return new Date(parts[0], parts[1] - 1, parts[2]);
+      }
+      return new Date(value);
+    }
+
+    function getSaturdayOfWeek(value = new Date()) {
+      const d = parseDateInput(value);
+      d.setHours(0, 0, 0, 0);
+      const day = d.getDay(); // 6 = Saturday
+      const diff = (day + 1) % 7;
+      d.setDate(d.getDate() - diff);
+      return d;
+    }
+
+    function getWeekKey(value = new Date()) {
+      return toLocalDateKey(getSaturdayOfWeek(value));
+    }
+
+    function getWeekRangeText(weekKey) {
+      const sat = getSaturdayOfWeek(weekKey);
+      const fri = new Date(sat);
+      fri.setDate(sat.getDate() + 6);
+      const opts = { weekday: "short", day: "numeric", month: "short" };
+      return `${sat.toLocaleDateString("ar-SY", opts)} – ${fri.toLocaleDateString("ar-SY", opts)} (${weekKey})`;
+    }
+
+    function formatDateTime(ts) {
+      if (!ts) return "—";
+      const d = new Date(Number(ts));
+      if (Number.isNaN(d.getTime())) return "—";
+      return d.toLocaleString("ar-SY", {
+        weekday: "short",
+        month: "numeric",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
 
     function getCarLabel(car, fallbackId = "") {
       return car?.name || car?.plate || fallbackId || "سيارة";
-    }
-
-    function getWeekKey(date = new Date()) {
-      const d = new Date(date);
-      const day = d.getDay();
-      const diff = (day + 1) % 7;
-      d.setHours(0, 0, 0, 0);
-      d.setDate(d.getDate() - diff);
-      return d.toISOString().slice(0, 10);
     }
 
     function getDriversMap() {
@@ -360,7 +436,7 @@
       updates[`shifts/${shiftId}`] = {
         id: shiftId, carId: active.carId, carName: carLabel, shift: active.shift,
         driverKey: active.driverKey, driverName: active.driverName,
-        weekKey: getWeekKey(endTime), startTime: active.startTime, endTime,
+        weekKey: getWeekKey(active.startTime || endTime), startTime: active.startTime, endTime,
         hours, startPhoto: active.startPhoto || "", endPhoto: "", endedBy: "admin"
       };
       updates[`activeShifts/${carId}`] = null;
@@ -374,10 +450,11 @@
         const carLabel = getCarLabel(state.cars?.[a.carId], a.carName || a.plate || a.carId);
         return `<tr>
           <td>${carLabel}</td><td>${a.driverName}</td><td>${a.shift === "day" ? "نهاري" : "ليلي"}</td>
+          <td>${formatDateTime(a.startTime)}</td>
           <td>${Math.floor(mins / 60)}س ${mins % 60}د</td>
           <td><button class="btn-err" onclick="adminEndShift('${a.carId}')">إنهاء وردية</button></td>
         </tr>`;
-      }).join("") || `<tr><td colspan="5">لا توجد ورديات نشطة</td></tr>`;
+      }).join("") || `<tr><td colspan="6">لا توجد ورديات نشطة</td></tr>`;
     }
 
     function openPhotos(driverName, startImg, endImg) {
@@ -398,65 +475,195 @@
     }
 
     async function settleWeek(weekKey, driverKey) {
-      if (!confirm("تأكيد تقبيض الراتب وتصفية الأسبوع لهذا السائق؟")) return;
-      const updates = {};
-      Object.entries(state.shifts || {}).forEach(([id, sh]) => {
-        if (sh.weekKey === weekKey && sh.driverKey === driverKey && !sh.settled) {
-          updates[`shifts/${id}/settled`] = true;
-          updates[`shifts/${id}/settledAt`] = Date.now();
+      if (!confirm("تأكيد تقبيض الراتب وأرشفة هذا الأسبوع للسائق؟")) return;
+      const shiftsInWeek = Object.entries(state.shifts || {}).filter(([, sh]) => {
+        const wk = sh.weekKey || getWeekKey(sh.startTime || sh.endTime || Date.now());
+        return wk === weekKey && sh.driverKey === driverKey && !sh.settled;
+      });
+      const totalHours = shiftsInWeek.reduce((acc, [, sh]) => acc + Number(sh.hours || 0), 0);
+      const [carId, shift] = driverKey.split("_");
+      const car = state.cars?.[carId] || {};
+      const slot = shift === "day" ? car.dayDriver : car.nightDriver;
+      const rate = Number(slot?.rate || state.settings?.defaultRate || 1000);
+      const bonus = Number(state.adjustments?.[weekKey]?.[driverKey]?.bonus || 0);
+      let advancesSum = 0;
+      Object.values(state.advances || {}).forEach(a => {
+        const aw = a.weekKey || getWeekKey(a.createdAt || Date.now());
+        if (a.driverKey === driverKey && aw === weekKey && a.status === "approved") {
+          advancesSum += Number(a.amount || 0);
         }
       });
-      updates[`adjustments/${weekKey}/${driverKey}/bonus`] = 0;
+      const net = Math.round(totalHours * rate + bonus - advancesSum);
+
+      const updates = {};
+      shiftsInWeek.forEach(([id]) => {
+        updates[`shifts/${id}/settled`] = true;
+        updates[`shifts/${id}/settledAt`] = Date.now();
+      });
+      updates[`archives/${weekKey}/${driverKey}`] = {
+        weekKey,
+        driverKey,
+        driverName: shiftsInWeek[0]?.[1]?.driverName || slot?.name || driverKey,
+        carName: getCarLabel(car, shiftsInWeek[0]?.[1]?.carName || carId),
+        hours: Number(totalHours.toFixed(2)),
+        rate,
+        bonus,
+        advancesSum,
+        net,
+        settledAt: Date.now()
+      };
       await rootRef.update(updates);
+    }
+
+    function populateArchiveSelect(activeWeekKey) {
+      const weekKeys = new Set([getWeekKey(), activeWeekKey]);
+      Object.values(state.shifts || {}).forEach(sh => weekKeys.add(sh.weekKey || getWeekKey(sh.startTime || sh.endTime || Date.now())));
+      Object.keys(state.archives || {}).forEach(k => weekKeys.add(k));
+
+      const sorted = [...weekKeys].filter(Boolean).sort((a, b) => b.localeCompare(a));
+      const sel = document.getElementById("weekArchiveSelect");
+      sel.innerHTML = sorted.map(wk => {
+        const hasArchive = Boolean(state.archives?.[wk] && Object.keys(state.archives[wk]).length);
+        const tag = hasArchive ? " [مؤرشف]" : (wk === getWeekKey() ? " [الحالي]" : "");
+        return `<option value="${wk}">${getWeekRangeText(wk)}${tag}</option>`;
+      }).join("");
+      sel.value = activeWeekKey;
+    }
+
+    function onSelectArchiveWeek() {
+      const wk = document.getElementById("weekArchiveSelect").value;
+      if (!wk) return;
+      document.getElementById("weekSelect").value = wk;
+      renderFinance();
     }
 
     function renderFinance() {
       const weekInput = document.getElementById("weekSelect");
       if (!weekInput.value) weekInput.value = getWeekKey();
       const weekKey = getWeekKey(weekInput.value);
+      weekInput.value = weekKey;
+
+      populateArchiveSelect(weekKey);
+      document.getElementById("weekRangeLabel").textContent = `الفترة: ${getWeekRangeText(weekKey)}`;
+
+      const weekShifts = Object.values(state.shifts || {}).filter(sh => {
+        const wk = sh.weekKey || getWeekKey(sh.startTime || sh.endTime || Date.now());
+        return wk === weekKey;
+      });
 
       const groups = {};
-      Object.values(state.shifts || {}).forEach(sh => {
-        if (sh.weekKey !== weekKey || sh.settled) return;
+      weekShifts.forEach(sh => {
         const carLabel = getCarLabel(state.cars?.[sh.carId], sh.carName || sh.plate || sh.carId);
         if (!groups[sh.driverKey]) {
-          groups[sh.driverKey] = { driverKey: sh.driverKey, driverName: sh.driverName, carName: carLabel, hours: 0, startPhoto: sh.startPhoto, endPhoto: sh.endPhoto };
+          groups[sh.driverKey] = {
+            driverKey: sh.driverKey,
+            driverName: sh.driverName,
+            carName: carLabel,
+            hours: 0,
+            hasUnsettled: false,
+            startPhoto: sh.startPhoto,
+            endPhoto: sh.endPhoto
+          };
         }
         groups[sh.driverKey].hours += Number(sh.hours || 0);
+        if (!sh.settled) groups[sh.driverKey].hasUnsettled = true;
         if (sh.startPhoto) groups[sh.driverKey].startPhoto = sh.startPhoto;
         if (sh.endPhoto) groups[sh.driverKey].endPhoto = sh.endPhoto;
       });
 
+      let sumHours = 0, sumGross = 0, sumAdvances = 0, sumNet = 0;
+
       const rows = Object.values(groups).map(g => {
+        const archived = state.archives?.[weekKey]?.[g.driverKey];
         const [carId, shift] = g.driverKey.split("_");
         const car = state.cars?.[carId] || {};
         const slot = shift === "day" ? car.dayDriver : car.nightDriver;
-        const rate = Number(slot?.rate || state.settings?.defaultRate || 1000);
-        const bonus = Number(state.adjustments?.[weekKey]?.[g.driverKey]?.bonus || 0);
+        const rate = archived ? Number(archived.rate) : Number(slot?.rate || state.settings?.defaultRate || 1000);
+        const bonus = archived ? Number(archived.bonus || 0) : Number(state.adjustments?.[weekKey]?.[g.driverKey]?.bonus || 0);
         let advancesSum = 0;
         Object.values(state.advances || {}).forEach(a => {
-          if (a.driverKey === g.driverKey && a.weekKey === weekKey && a.status === "approved") {
+          const aw = a.weekKey || getWeekKey(a.createdAt || Date.now());
+          if (a.driverKey === g.driverKey && aw === weekKey && a.status === "approved") {
             advancesSum += Number(a.amount || 0);
           }
         });
-        const net = Math.round(g.hours * rate + bonus - advancesSum);
+        const net = (!g.hasUnsettled && archived) ? Number(archived.net) : Math.round(g.hours * rate + bonus - advancesSum);
+
+        sumHours += g.hours;
+        sumGross += Math.round(g.hours * rate + bonus);
+        sumAdvances += advancesSum;
+        sumNet += net;
+
+        const statusBtn = g.hasUnsettled
+          ? `<button class="btn-ok" onclick="settleWeek('${weekKey}','${g.driverKey}')">تقبيض وأرشفة</button>`
+          : `<span class="pill done">مؤرشف / مقبوض</span>`;
+
         return `<tr>
           <td>${g.driverName}</td><td>${g.carName}</td><td>${g.hours.toFixed(2)}</td><td>${rate}</td>
           <td>
-            <input type="number" style="width:95px" value="${bonus}" onchange="setBonus('${weekKey}','${g.driverKey}',this.value)" />
-            <div class="actions">
+            <input type="number" style="width:95px" value="${bonus}" ${g.hasUnsettled ? "" : "disabled"} onchange="setBonus('${weekKey}','${g.driverKey}',this.value)" />
+            ${g.hasUnsettled ? `<div class="actions">
               <button class="btn-ok" onclick="quickAdjustBonus('${weekKey}','${g.driverKey}',5000)">+5000</button>
               <button class="btn-warn" onclick="quickAdjustBonus('${weekKey}','${g.driverKey}',-5000)">-5000</button>
               <button class="btn-ghost" onclick="setBonus('${weekKey}','${g.driverKey}',0)">تصفير</button>
-            </div>
+            </div>` : ""}
           </td>
           <td>${advancesSum.toLocaleString()}</td>
           <td><strong>${net.toLocaleString()}</strong></td>
           <td><button class="btn-ghost" onclick='openPhotos(${JSON.stringify(g.driverName)},${JSON.stringify(g.startPhoto||"")},${JSON.stringify(g.endPhoto||"")})'>عرض</button></td>
-          <td><button class="btn-ok" onclick="settleWeek('${weekKey}','${g.driverKey}')">تقبيض</button></td>
+          <td>${statusBtn}</td>
         </tr>`;
       }).join("");
-      document.getElementById("financeTable").innerHTML = rows || `<tr><td colspan="9">لا توجد ورديات غير مصفاة لهذا الأسبوع</td></tr>`;
+
+      document.getElementById("financeTable").innerHTML = rows || `<tr><td colspan="9">لا توجد ورديات مسجلة في هذا الأسبوع</td></tr>`;
+      document.getElementById("sumHours").textContent = sumHours.toFixed(2);
+      document.getElementById("sumGross").textContent = sumGross.toLocaleString();
+      document.getElementById("sumAdvances").textContent = sumAdvances.toLocaleString();
+      document.getElementById("sumNet").textContent = sumNet.toLocaleString();
+
+      const sortedShifts = [...weekShifts].sort((a, b) => (b.startTime || 0) - (a.startTime || 0));
+      document.getElementById("shiftsLogTable").innerHTML = sortedShifts.map(sh => {
+        const carLabel = getCarLabel(state.cars?.[sh.carId], sh.carName || sh.plate || sh.carId);
+        const badge = sh.manualHours
+          ? `<span class="pill">يدوي</span>`
+          : (sh.settled ? `<span class="pill done">مؤرشف</span>` : `<span class="pill">مفتوح</span>`);
+        return `<tr>
+          <td>${sh.driverName}</td>
+          <td>${carLabel}</td>
+          <td>${sh.shift === "day" ? "نهاري" : "ليلي"}</td>
+          <td>${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.startTime)}</td>
+          <td>${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.endTime)}</td>
+          <td>${Number(sh.hours || 0).toFixed(2)}</td>
+          <td>${badge}</td>
+          <td><button class="btn-ghost" onclick='openPhotos(${JSON.stringify(sh.driverName)},${JSON.stringify(sh.startPhoto||"")},${JSON.stringify(sh.endPhoto||"")})'>عرض</button></td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="8">لا توجد ورديات في هذا الأسبوع</td></tr>`;
+    }
+
+    function exportWeekCSV() {
+      const weekKey = getWeekKey(document.getElementById("weekSelect").value || new Date());
+      const rows = [["السائق", "السيارة", "الشفت", "وقت البدء", "وقت الانتهاء", "الساعات", "الحالة"]];
+      Object.values(state.shifts || {}).forEach(sh => {
+        const wk = sh.weekKey || getWeekKey(sh.startTime || sh.endTime || Date.now());
+        if (wk !== weekKey) return;
+        rows.push([
+          sh.driverName || "",
+          getCarLabel(state.cars?.[sh.carId], sh.carName || sh.carId),
+          sh.shift === "day" ? "نهاري" : "ليلي",
+          sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.startTime),
+          sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.endTime),
+          Number(sh.hours || 0).toFixed(2),
+          sh.settled ? "مؤرشف" : "غير مؤرشف"
+        ]);
+      });
+      const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `mdt-taxi-week-${weekKey}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
     }
 
     async function adminAddAdvance() {
@@ -554,7 +761,7 @@
 
     monitorLatency();
     rootRef.on("value", (snap) => {
-      state = Object.assign({ cars: {}, shifts: {}, activeShifts: {}, advances: {}, chat: {}, adjustments: {}, settings: { defaultRate: 1000 } }, snap.val() || {});
+      state = Object.assign({ cars: {}, shifts: {}, activeShifts: {}, advances: {}, chat: {}, adjustments: {}, archives: {}, settings: { defaultRate: 1000 } }, snap.val() || {});
       document.getElementById("defaultRateInput").value = state.settings?.defaultRate || 1000;
       renderCars();
       renderActive();
