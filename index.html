@@ -370,10 +370,18 @@
 
       Object.entries(state.shifts || {}).forEach(([id, sh]) => {
         const wk = getShiftWeekKey(sh);
-        if (wk < currentWeekKey && (sh.startPhoto || sh.endPhoto)) {
-          updates[`shifts/${id}/startPhoto`] = "";
-          updates[`shifts/${id}/endPhoto`] = "";
+        if (wk < currentWeekKey && (sh.startPhoto != null || sh.endPhoto != null)) {
+          updates[`shifts/${id}/startPhoto`] = null;
+          updates[`shifts/${id}/endPhoto`] = null;
           updates[`shifts/${id}/photosCleanedAt`] = Date.now();
+          cleanedCount++;
+        }
+      });
+
+      Object.entries(state.activeShifts || {}).forEach(([carId, act]) => {
+        const wk = getWeekKey(act?.startTime || Date.now(), { shift: act?.shift });
+        if (wk < currentWeekKey && act?.startPhoto != null) {
+          updates[`activeShifts/${carId}/startPhoto`] = null;
           cleanedCount++;
         }
       });
@@ -386,7 +394,7 @@
       isCleaningPhotos = true;
       try {
         await rootRef.update(updates);
-        if (manual) alert(`تم حذف صور ${cleanedCount} وردية من الأسابيع السابقة.`);
+        if (manual) alert(`تم حذف صور ${cleanedCount} سجل من الأسابيع السابقة نهائياً.`);
       } finally {
         isCleaningPhotos = false;
       }
@@ -468,7 +476,7 @@
         id: shiftId, carId, carName: carLabel, shift,
         driverKey: `${carId}_${shift}`, driverName: slot.name,
         weekKey: getWeekKey(now, { shift }), startTime: now, endTime: now,
-        hours: Number(hours.toFixed(2)), startPhoto: "", endPhoto: "",
+        hours: Number(hours.toFixed(2)), startPhoto: null, endPhoto: null,
         manualHours: true, endedBy: "admin"
       });
 
@@ -553,7 +561,7 @@
         driverKey: active.driverKey, driverName: active.driverName,
         weekKey: getWeekKey(active.startTime || endTime, { shift: active.shift }),
         startTime: active.startTime, endTime, hours,
-        startPhoto: active.startPhoto || "", endPhoto: "", endedBy: "admin"
+        startPhoto: active.startPhoto || null, endPhoto: null, endedBy: "admin"
       };
       updates[`activeShifts/${carId}`] = null;
       await rootRef.update(updates);
