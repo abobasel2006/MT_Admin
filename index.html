@@ -50,6 +50,8 @@
     .btn-ghost { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { padding: 10px; border-bottom: 1px solid var(--border); text-align: right; vertical-align: middle; }
+    tr.row-warn { background: rgba(217,119,6,0.10); }
+    tr.row-err { background: rgba(220,38,38,0.14); }
     .hidden { display: none !important; }
     .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: grid; place-items: center; padding: 16px; z-index: 50; }
     .modal-box { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; max-width: 720px; width: 100%; display: grid; gap: 12px; }
@@ -68,7 +70,7 @@
     <div class="top">
       <div>
         <strong style="font-size:20px">MDT TAXI — لوحة تحكم الإدارة</strong>
-        <div style="font-size:12px;color:var(--muted)">الأستاذ: محمد الطويل</div>
+        <div style="font-size:12px;color:var(--muted)">الأستاذ: محمد الطويل • الورديات: 05:00 صباحاً / 05:00 مساءً</div>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <label style="display:flex;align-items:center;gap:6px;font-size:13px">
@@ -81,7 +83,7 @@
 
     <div class="tabs">
       <button class="tab active" data-t="cars" onclick="switchTab('cars')">الأسطول والسائقون</button>
-      <button class="tab" data-t="active" onclick="switchTab('active')">السائقين في وردية</button>
+      <button class="tab" data-t="active" onclick="switchTab('active')">السائقين في وردية <span id="activeAlertCount"></span></button>
       <button class="tab" data-t="finance" onclick="switchTab('finance')">الأرشيف المالي الأسبوعي</button>
       <button class="tab" data-t="advances" onclick="switchTab('advances')">السلف والمبالغ <span id="advCount"></span></button>
       <button class="tab" data-t="chat" onclick="switchTab('chat')">الدردشة</button>
@@ -109,7 +111,10 @@
     </div>
 
     <div id="tab-active" class="card hidden">
-      <h3 style="margin:0">الورديات النشطة لحظياً</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <h3 style="margin:0">الورديات النشطة لحظياً</h3>
+        <div id="activeOverdueBanner" style="font-size:12px;color:var(--muted)">تنبيه تلقائي للورديات التي تتجاوز 13 ساعة</div>
+      </div>
       <table>
         <thead><tr><th>السيارة</th><th>السائق</th><th>الشفت</th><th>وقت البدء</th><th>المدة</th><th>إجراء</th></tr></thead>
         <tbody id="activeTable"></tbody>
@@ -235,6 +240,9 @@
   <script>
     const ROOT_PATH = "mdt_taxi";
     const ADMIN_ACTOR = "المدير";
+    const OVERDUE_WARN_HOURS = 13;
+    const OVERDUE_CRIT_HOURS = 16;
+
     const firebaseConfig = {
       apiKey: "AIzaSyARradmuQgOYf5gvJaPY2NUXz3LgPeG_TI",
       authDomain: "mdttaxi.firebaseapp.com",
@@ -258,31 +266,15 @@
     let isCleaningPhotos = false;
 
     async function logAdminAudit({
-      action,
-      actionLabel,
-      targetType = "system",
-      targetId = "",
-      driverName = "",
-      carName = "",
-      summary = "",
-      before = null,
-      after = null
+      action, actionLabel, targetType = "system", targetId = "",
+      driverName = "", carName = "", summary = "", before = null, after = null
     }) {
       try {
         const ref = rootRef.child("auditLogs").push();
         await ref.set({
-          id: ref.key,
-          action,
-          actionLabel,
-          actor: ADMIN_ACTOR,
-          targetType,
-          targetId,
-          driverName,
-          carName,
-          summary,
-          before,
-          after,
-          createdAt: Date.now()
+          id: ref.key, action, actionLabel, actor: ADMIN_ACTOR,
+          targetType, targetId, driverName, carName, summary,
+          before, after, createdAt: Date.now()
         });
       } catch (err) {
         console.error("فشل حفظ سجل التدقيق:", err);
@@ -309,14 +301,34 @@
     function getSaturdayOfWeek(value = new Date()) {
       const d = parseDateInput(value);
       d.setHours(0, 0, 0, 0);
-      const day = d.getDay();
+      const day = d.getDay(); // 6 = Saturday
       const diff = (day + 1) % 7;
       d.setDate(d.getDate() - diff);
       return d;
     }
 
-    function getWeekKey(value = new Date()) {
-      return toLocalDateKey(getSaturdayOfWeek(value));
+    // الأسبوع التشغيلي (سبت – جمعة) ينتهي بعد إغلاق آخر وردية مسائية للجمعة
+    // مع إبقاء الامتداد الليلي المبكر فجر السبت (قبل 05:30) ضمن أسبوع الجمعة السابق.
+    function getOperationalDate(value = new Date(), options = {}) {
+      const d = parseDateInput(value);
+      if (typeof value === "number" || value instanceof Date) {
+        const isNight = options.shift === "night";
+        const isSaturdayEarly = d.getDay() === 6 && (d.getHours() < 5 || (d.getHours() === 5 && d.getMinutes() < 30));
+        if (isNight && isSaturdayEarly) {
+          d.setDate(d.getDate() - 1);
+        }
+      }
+      return d;
+    }
+
+    function getWeekKey(value = new Date(), options = {}) {
+      return toLocalDateKey(getSaturdayOfWeek(getOperationalDate(value, options)));
+    }
+
+    function getShiftWeekKey(sh) {
+      if (sh?.weekKey) return sh.weekKey;
+      const anchor = sh?.startTime || sh?.endTime || Date.now();
+      return getWeekKey(anchor, { shift: sh?.shift });
     }
 
     function getWeekRangeText(weekKey) {
@@ -352,12 +364,12 @@
 
     async function cleanupOldWeekPhotos(manual = false) {
       if (isCleaningPhotos) return;
-      const currentWeekKey = getWeekKey();
+      const currentWeekKey = getWeekKey(Date.now(), { shift: "night" });
       const updates = {};
       let cleanedCount = 0;
 
       Object.entries(state.shifts || {}).forEach(([id, sh]) => {
-        const wk = sh.weekKey || getWeekKey(sh.startTime || sh.endTime || Date.now());
+        const wk = getShiftWeekKey(sh);
         if (wk < currentWeekKey && (sh.startPhoto || sh.endPhoto)) {
           updates[`shifts/${id}/startPhoto`] = "";
           updates[`shifts/${id}/endPhoto`] = "";
@@ -455,23 +467,17 @@
       await rootRef.child(`shifts/${shiftId}`).set({
         id: shiftId, carId, carName: carLabel, shift,
         driverKey: `${carId}_${shift}`, driverName: slot.name,
-        weekKey: getWeekKey(now), startTime: now, endTime: now,
+        weekKey: getWeekKey(now, { shift }), startTime: now, endTime: now,
         hours: Number(hours.toFixed(2)), startPhoto: "", endPhoto: "",
         manualHours: true, endedBy: "admin"
       });
 
       await logAdminAudit({
-        action: "manual_hours",
-        actionLabel: "إضافة ساعات يدوية",
-        targetType: "shift",
-        targetId: shiftId,
-        driverName: slot.name,
-        carName: carLabel,
+        action: "manual_hours", actionLabel: "إضافة ساعات يدوية",
+        targetType: "shift", targetId: shiftId, driverName: slot.name, carName: carLabel,
         summary: `إضافة ${hours} ساعة يدوية (${shift === "day" ? "نهاري" : "ليلي"})`,
-        before: null,
-        after: { hours }
+        before: null, after: { hours }
       });
-
       alert(`تمت إضافة ${hours} ساعة للسائق ${slot.name}`);
     }
 
@@ -496,12 +502,9 @@
       await rootRef.update(updates);
 
       await logAdminAudit({
-        action: "driver_transfer",
-        actionLabel: "نقل سائق",
-        targetType: "driver",
-        targetId: `${fromCarId}_${shift}->${toCarId}_${targetShift}`,
-        driverName: driverObj?.name || "",
-        carName: toLabel,
+        action: "driver_transfer", actionLabel: "نقل سائق",
+        targetType: "driver", targetId: `${fromCarId}_${shift}->${toCarId}_${targetShift}`,
+        driverName: driverObj?.name || "", carName: toLabel,
         summary: `نقل من ${fromLabel} (${shift === "day" ? "نهاري" : "ليلي"}) إلى ${toLabel} (${targetShift === "day" ? "نهاري" : "ليلي"})`,
         before: { carId: fromCarId, carName: fromLabel, shift },
         after: { carId: toCarId, carName: toLabel, shift: targetShift }
@@ -548,19 +551,16 @@
       updates[`shifts/${shiftId}`] = {
         id: shiftId, carId: active.carId, carName: carLabel, shift: active.shift,
         driverKey: active.driverKey, driverName: active.driverName,
-        weekKey: getWeekKey(active.startTime || endTime), startTime: active.startTime, endTime,
-        hours, startPhoto: active.startPhoto || "", endPhoto: "", endedBy: "admin"
+        weekKey: getWeekKey(active.startTime || endTime, { shift: active.shift }),
+        startTime: active.startTime, endTime, hours,
+        startPhoto: active.startPhoto || "", endPhoto: "", endedBy: "admin"
       };
       updates[`activeShifts/${carId}`] = null;
       await rootRef.update(updates);
 
       await logAdminAudit({
-        action: "force_end_shift",
-        actionLabel: "إنهاء وردية قسراً",
-        targetType: "shift",
-        targetId: shiftId,
-        driverName: active.driverName || "",
-        carName: carLabel,
+        action: "force_end_shift", actionLabel: "إنهاء وردية قسراً",
+        targetType: "shift", targetId: shiftId, driverName: active.driverName || "", carName: carLabel,
         summary: `إنهاء وردية ${active.shift === "day" ? "نهاري" : "ليلي"} قسراً (${hours} ساعة)`,
         before: { status: "active", startTime: active.startTime },
         after: { status: "force_ended", endTime, hours }
@@ -569,16 +569,38 @@
 
     function renderActive() {
       const list = Object.values(state.activeShifts || {});
-      document.getElementById("activeTable").innerHTML = list.map(a => {
-        const mins = Math.floor((Date.now() - a.startTime) / 60000);
+      let overdueCount = 0;
+
+      const rows = list.map(a => {
+        const mins = Math.max(0, Math.floor((Date.now() - a.startTime) / 60000));
+        const hoursElapsed = mins / 60;
         const carLabel = getCarLabel(state.cars?.[a.carId], a.carName || a.plate || a.carId);
-        return `<tr>
+
+        let rowClass = "";
+        let alertPill = "";
+        if (hoursElapsed >= OVERDUE_CRIT_HOURS) {
+          overdueCount++;
+          rowClass = "row-err";
+          alertPill = `<span class="pill err">حرجة (+${OVERDUE_CRIT_HOURS}س)</span>`;
+        } else if (hoursElapsed >= OVERDUE_WARN_HOURS) {
+          overdueCount++;
+          rowClass = "row-warn";
+          alertPill = `<span class="pill warn">متأخرة (+${OVERDUE_WARN_HOURS}س)</span>`;
+        }
+
+        return `<tr class="${rowClass}">
           <td>${carLabel}</td><td>${a.driverName}</td><td>${a.shift === "day" ? "نهاري" : "ليلي"}</td>
           <td>${formatDateTime(a.startTime)}</td>
-          <td>${Math.floor(mins / 60)}س ${mins % 60}د</td>
+          <td>${Math.floor(mins / 60)}س ${mins % 60}د ${alertPill}</td>
           <td><button class="btn-err" onclick="adminEndShift('${a.carId}')">إنهاء وردية</button></td>
         </tr>`;
-      }).join("") || `<tr><td colspan="6">لا توجد ورديات نشطة</td></tr>`;
+      }).join("");
+
+      document.getElementById("activeTable").innerHTML = rows || `<tr><td colspan="6">لا توجد ورديات نشطة</td></tr>`;
+      document.getElementById("activeAlertCount").textContent = overdueCount ? `(${overdueCount} متأخرة)` : "";
+      document.getElementById("activeOverdueBanner").innerHTML = overdueCount
+        ? `<span class="pill warn">يوجد ${overdueCount} وردية تجاوزت ${OVERDUE_WARN_HOURS} ساعة</span>`
+        : `تنبيه تلقائي للورديات التي تتجاوز ${OVERDUE_WARN_HOURS} ساعة`;
     }
 
     function openPhotos(driverName, startImg, endImg) {
@@ -601,10 +623,7 @@
 
     async function settleWeek(weekKey, driverKey) {
       if (!confirm("تأكيد تقبيض الراتب وأرشفة هذا الأسبوع للسائق؟")) return;
-      const shiftsInWeek = Object.entries(state.shifts || {}).filter(([, sh]) => {
-        const wk = sh.weekKey || getWeekKey(sh.startTime || sh.endTime || Date.now());
-        return wk === weekKey && sh.driverKey === driverKey && !sh.settled;
-      });
+      const shiftsInWeek = Object.entries(state.shifts || {}).filter(([, sh]) => getShiftWeekKey(sh) === weekKey && sh.driverKey === driverKey && !sh.settled);
       const totalHours = shiftsInWeek.reduce((acc, [, sh]) => acc + Number(sh.hours || 0), 0);
       const [carId, shift] = driverKey.split("_");
       const car = state.cars?.[carId] || {};
@@ -635,15 +654,16 @@
     }
 
     function populateArchiveSelect(activeWeekKey) {
-      const weekKeys = new Set([getWeekKey(), activeWeekKey]);
-      Object.values(state.shifts || {}).forEach(sh => weekKeys.add(sh.weekKey || getWeekKey(sh.startTime || sh.endTime || Date.now())));
+      const currentWeek = getWeekKey(Date.now(), { shift: "night" });
+      const weekKeys = new Set([currentWeek, activeWeekKey]);
+      Object.values(state.shifts || {}).forEach(sh => weekKeys.add(getShiftWeekKey(sh)));
       Object.keys(state.archives || {}).forEach(k => weekKeys.add(k));
 
       const sorted = [...weekKeys].filter(Boolean).sort((a, b) => b.localeCompare(a));
       const sel = document.getElementById("weekArchiveSelect");
       sel.innerHTML = sorted.map(wk => {
         const hasArchive = Boolean(state.archives?.[wk] && Object.keys(state.archives[wk]).length);
-        const tag = hasArchive ? " [مؤرشف]" : (wk === getWeekKey() ? " [الحالي]" : "");
+        const tag = hasArchive ? " [مؤرشف]" : (wk === currentWeek ? " [الحالي]" : "");
         return `<option value="${wk}">${getWeekRangeText(wk)}${tag}</option>`;
       }).join("");
       sel.value = activeWeekKey;
@@ -658,17 +678,14 @@
 
     function renderFinance() {
       const weekInput = document.getElementById("weekSelect");
-      if (!weekInput.value) weekInput.value = getWeekKey();
+      if (!weekInput.value) weekInput.value = getWeekKey(Date.now(), { shift: "night" });
       const weekKey = getWeekKey(weekInput.value);
       weekInput.value = weekKey;
 
       populateArchiveSelect(weekKey);
       document.getElementById("weekRangeLabel").textContent = `الفترة: ${getWeekRangeText(weekKey)}`;
 
-      const weekShifts = Object.values(state.shifts || {}).filter(sh => {
-        const wk = sh.weekKey || getWeekKey(sh.startTime || sh.endTime || Date.now());
-        return wk === weekKey;
-      });
+      const weekShifts = Object.values(state.shifts || {}).filter(sh => getShiftWeekKey(sh) === weekKey);
 
       const groups = {};
       weekShifts.forEach(sh => {
@@ -797,19 +814,14 @@
       const ref = rootRef.child("advances").push();
       await ref.set({
         id: ref.key, driverKey, driverName: driver?.name || driverKey,
-        amount, note, status, weekKey: getWeekKey(now), createdAt: now
+        amount, note, status, weekKey: getWeekKey(now, { shift: "night" }), createdAt: now
       });
 
       await logAdminAudit({
-        action: "advance_edit",
-        actionLabel: "تعديل سلفة",
-        targetType: "advance",
-        targetId: ref.key,
-        driverName: driver?.name || driverKey,
-        carName: driver?.carName || "",
+        action: "advance_edit", actionLabel: "تعديل سلفة",
+        targetType: "advance", targetId: ref.key, driverName: driver?.name || driverKey, carName: driver?.carName || "",
         summary: `إضافة سلفة جديدة بقيمة ${amount.toLocaleString()} (${status})`,
-        before: null,
-        after: { amount, status, note }
+        before: null, after: { amount, status, note }
       });
 
       document.getElementById("advNewAmount").value = "";
@@ -822,14 +834,10 @@
       const oldStatus = adv.status;
       await rootRef.child(`advances/${id}/status`).set(status);
       await logAdminAudit({
-        action: "advance_edit",
-        actionLabel: "تعديل سلفة",
-        targetType: "advance",
-        targetId: id,
-        driverName: adv.driverName || "",
+        action: "advance_edit", actionLabel: "تعديل سلفة",
+        targetType: "advance", targetId: id, driverName: adv.driverName || "",
         summary: `تغيير حالة السلفة (${Number(adv.amount || 0).toLocaleString()}) من ${oldStatus} إلى ${status}`,
-        before: { status: oldStatus, amount: adv.amount },
-        after: { status, amount: adv.amount }
+        before: { status: oldStatus, amount: adv.amount }, after: { status, amount: adv.amount }
       });
     }
 
@@ -844,14 +852,10 @@
 
       await rootRef.child(`advances/${id}`).update({ amount: newAmount, note: newNote, updatedAt: Date.now() });
       await logAdminAudit({
-        action: "advance_edit",
-        actionLabel: "تعديل سلفة",
-        targetType: "advance",
-        targetId: id,
-        driverName: adv.driverName || "",
+        action: "advance_edit", actionLabel: "تعديل سلفة",
+        targetType: "advance", targetId: id, driverName: adv.driverName || "",
         summary: `تعديل السلفة من ${Number(adv.amount || 0).toLocaleString()} إلى ${newAmount.toLocaleString()}`,
-        before: { amount: adv.amount, note: adv.note || "" },
-        after: { amount: newAmount, note: newNote }
+        before: { amount: adv.amount, note: adv.note || "" }, after: { amount: newAmount, note: newNote }
       });
     }
 
@@ -860,14 +864,10 @@
       if (!adv || !confirm("حذف السلفة؟")) return;
       await rootRef.child(`advances/${id}`).remove();
       await logAdminAudit({
-        action: "advance_edit",
-        actionLabel: "تعديل سلفة",
-        targetType: "advance",
-        targetId: id,
-        driverName: adv.driverName || "",
+        action: "advance_edit", actionLabel: "تعديل سلفة",
+        targetType: "advance", targetId: id, driverName: adv.driverName || "",
         summary: `حذف سلفة بقيمة ${Number(adv.amount || 0).toLocaleString()}`,
-        before: { amount: adv.amount, status: adv.status },
-        after: null
+        before: { amount: adv.amount, status: adv.status }, after: null
       });
     }
 
@@ -880,10 +880,8 @@
         const pillClass = a.status === "approved" ? "done" : (a.status === "rejected" ? "err" : "warn");
         const statusText = a.status === "approved" ? "موافق عليها" : (a.status === "rejected" ? "مرفوضة" : "قيد المراجعة");
         return `<tr>
-          <td>${a.driverName || a.driverKey}</td>
-          <td>${Number(a.amount || 0).toLocaleString()}</td>
-          <td>${a.note || "—"}</td>
-          <td><span class="pill ${pillClass}">${statusText}</span></td>
+          <td>${a.driverName || a.driverKey}</td><td>${Number(a.amount || 0).toLocaleString()}</td>
+          <td>${a.note || "—"}</td><td><span class="pill ${pillClass}">${statusText}</span></td>
           <td>
             <div class="actions">
               <button class="btn-ok" onclick="setAdvanceStatus('${a.id}','approved')">اعتماد</button>
@@ -931,26 +929,20 @@
         <tr>
           <td>${formatDateTime(item.createdAt)}</td>
           <td><span class="pill">${item.actionLabel || item.action}</span></td>
-          <td>${item.driverName || "—"}</td>
-          <td>${item.carName || "—"}</td>
-          <td>${item.summary || "—"}</td>
-          <td>${item.actor || ADMIN_ACTOR}</td>
+          <td>${item.driverName || "—"}</td><td>${item.carName || "—"}</td>
+          <td>${item.summary || "—"}</td><td>${item.actor || ADMIN_ACTOR}</td>
         </tr>
       `).join("") || `<tr><td colspan="6">لا توجد سجلات تدقيق بعد</td></tr>`;
     }
 
     monitorLatency();
+    setInterval(renderActive, 60000);
     rootRef.on("value", (snap) => {
       const val = snap.val() || {};
       state = {
-        cars: val.cars || {},
-        shifts: val.shifts || {},
-        activeShifts: val.activeShifts || {},
-        advances: val.advances || {},
-        chat: val.chat || {},
-        adjustments: val.adjustments || {},
-        archives: val.archives || {},
-        auditLogs: val.auditLogs || {},
+        cars: val.cars || {}, shifts: val.shifts || {}, activeShifts: val.activeShifts || {},
+        advances: val.advances || {}, chat: val.chat || {}, adjustments: val.adjustments || {},
+        archives: val.archives || {}, auditLogs: val.auditLogs || {},
         settings: val.settings || { defaultRate: 1000 }
       };
       document.getElementById("defaultRateInput").value = state.settings?.defaultRate || 1000;
