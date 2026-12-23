@@ -65,7 +65,7 @@
     <div class="top">
       <div>
         <strong style="font-size:20px">MDT TAXI — لوحة تحكم الإدارة</strong>
-        <div style="font-size:12px;color:var(--muted)">مزامنة تلقائية مع قاعدة بيانات أوروبا (europe-west1)</div>
+        <div style="font-size:12px;color:var(--muted)">مزامنة تلقائية مع قاعدة بيانات أوروبا (europe-west1) • حذف تلقائي للصور القديمة كل سبت</div>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <label style="display:flex;align-items:center;gap:6px;font-size:13px">
@@ -122,6 +122,7 @@
           <select id="weekArchiveSelect" style="width:auto;min-width:260px" onchange="onSelectArchiveWeek()"></select>
           <input id="weekSelect" type="date" style="width:auto" onchange="renderFinance()" />
           <button class="btn-ghost" onclick="exportWeekCSV()">تصدير CSV</button>
+          <button class="btn-warn" onclick="cleanupOldWeekPhotos(true)">تنظيف صور الأسابيع السابقة</button>
         </div>
       </div>
 
@@ -224,6 +225,7 @@
     const rootRef = db.ref(ROOT_PATH);
 
     let state = { cars: {}, shifts: {}, activeShifts: {}, advances: {}, chat: {}, adjustments: {}, archives: {}, settings: { defaultRate: 1000 } };
+    let isCleaningPhotos = false;
 
     function toLocalDateKey(d) {
       const y = d.getFullYear();
@@ -288,6 +290,36 @@
         if (c.nightDriver?.name) drivers.set(`${c.id}_night`, { name: c.nightDriver.name, carId: c.id, carName: label });
       });
       return drivers;
+    }
+
+    async function cleanupOldWeekPhotos(manual = false) {
+      if (isCleaningPhotos) return;
+      const currentWeekKey = getWeekKey();
+      const updates = {};
+      let cleanedCount = 0;
+
+      Object.entries(state.shifts || {}).forEach(([id, sh]) => {
+        const wk = sh.weekKey || getWeekKey(sh.startTime || sh.endTime || Date.now());
+        if (wk < currentWeekKey && (sh.startPhoto || sh.endPhoto)) {
+          updates[`shifts/${id}/startPhoto`] = "";
+          updates[`shifts/${id}/endPhoto`] = "";
+          updates[`shifts/${id}/photosCleanedAt`] = Date.now();
+          cleanedCount++;
+        }
+      });
+
+      if (!cleanedCount) {
+        if (manual) alert("لا توجد صور من أسابيع سابقة تحتاج إلى حذف.");
+        return;
+      }
+
+      isCleaningPhotos = true;
+      try {
+        await rootRef.update(updates);
+        if (manual) alert(`تم حذف صور ${cleanedCount} وردية من الأسابيع السابقة.`);
+      } finally {
+        isCleaningPhotos = false;
+      }
     }
 
     function monitorLatency() {
@@ -458,6 +490,7 @@
     }
 
     function openPhotos(driverName, startImg, endImg) {
+      if (!startImg && !endImg) return alert("تم حذف صور هذا الأسبوع تلقائياً أو لم تُرفع صور.");
       document.getElementById("modalTitle").textContent = `صور العدادات — ${driverName}`;
       document.getElementById("modalStartImg").src = startImg || "";
       document.getElementById("modalEndImg").src = endImg || "";
@@ -598,6 +631,8 @@
           ? `<button class="btn-ok" onclick="settleWeek('${weekKey}','${g.driverKey}')">تقبيض وأرشفة</button>`
           : `<span class="pill done">مؤرشف / مقبوض</span>`;
 
+        const hasPhotos = Boolean(g.startPhoto || g.endPhoto);
+
         return `<tr>
           <td>${g.driverName}</td><td>${g.carName}</td><td>${g.hours.toFixed(2)}</td><td>${rate}</td>
           <td>
@@ -610,7 +645,7 @@
           </td>
           <td>${advancesSum.toLocaleString()}</td>
           <td><strong>${net.toLocaleString()}</strong></td>
-          <td><button class="btn-ghost" onclick='openPhotos(${JSON.stringify(g.driverName)},${JSON.stringify(g.startPhoto||"")},${JSON.stringify(g.endPhoto||"")})'>عرض</button></td>
+          <td>${hasPhotos ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(g.driverName)},${JSON.stringify(g.startPhoto||"")},${JSON.stringify(g.endPhoto||"")})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
           <td>${statusBtn}</td>
         </tr>`;
       }).join("");
@@ -627,6 +662,7 @@
         const badge = sh.manualHours
           ? `<span class="pill">يدوي</span>`
           : (sh.settled ? `<span class="pill done">مؤرشف</span>` : `<span class="pill">مفتوح</span>`);
+        const hasPhotos = Boolean(sh.startPhoto || sh.endPhoto);
         return `<tr>
           <td>${sh.driverName}</td>
           <td>${carLabel}</td>
@@ -635,7 +671,7 @@
           <td>${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.endTime)}</td>
           <td>${Number(sh.hours || 0).toFixed(2)}</td>
           <td>${badge}</td>
-          <td><button class="btn-ghost" onclick='openPhotos(${JSON.stringify(sh.driverName)},${JSON.stringify(sh.startPhoto||"")},${JSON.stringify(sh.endPhoto||"")})'>عرض</button></td>
+          <td>${hasPhotos ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(sh.driverName)},${JSON.stringify(sh.startPhoto||"")},${JSON.stringify(sh.endPhoto||"")})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
         </tr>`;
       }).join("") || `<tr><td colspan="8">لا توجد ورديات في هذا الأسبوع</td></tr>`;
     }
@@ -763,6 +799,7 @@
     rootRef.on("value", (snap) => {
       state = Object.assign({ cars: {}, shifts: {}, activeShifts: {}, advances: {}, chat: {}, adjustments: {}, archives: {}, settings: { defaultRate: 1000 } }, snap.val() || {});
       document.getElementById("defaultRateInput").value = state.settings?.defaultRate || 1000;
+      cleanupOldWeekPhotos(false);
       renderCars();
       renderActive();
       renderFinance();
