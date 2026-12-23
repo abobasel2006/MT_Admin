@@ -24,64 +24,295 @@
       --border: rgba(255,255,255,0.1);
     }
     * { box-sizing: border-box; font-family: 'Tajawal', sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 18px; }
-    .wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
-    .top {
-      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-      padding: 14px 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: clamp(10px, 2vw, 20px);
     }
-    .badge { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(22,163,74,0.16); color: #6ee7b7; }
+    .wrap {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: grid;
+      gap: clamp(10px, 1.5vw, 16px);
+    }
+    .top {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: clamp(12px, 2vw, 18px);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .top-controls {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .rate-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      flex-wrap: wrap;
+    }
+    .rate-input { width: 120px !important; }
+    .badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(22,163,74,0.16);
+      color: #6ee7b7;
+      white-space: nowrap;
+    }
     .badge.off { background: rgba(220,38,38,0.16); color: #fca5a5; }
-    .pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--card-2); color: var(--gold-2); }
+    .pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--card-2);
+      color: var(--gold-2);
+      white-space: nowrap;
+    }
     .pill.done { background: rgba(22,163,74,0.2); color: #86efac; }
     .pill.warn { background: rgba(217,119,6,0.22); color: #fcd34d; }
     .pill.err { background: rgba(220,38,38,0.22); color: #fca5a5; }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-    .tab { background: var(--card); color: var(--muted); border: 1px solid var(--border); padding: 10px 14px; border-radius: 12px; font-weight: 700; cursor: pointer; }
-    .tab.active { background: var(--gold); color: #091120; border-color: transparent; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; display: grid; gap: 12px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
-    input, select { background: #091224; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; width: 100%; }
-    button { border: 0; border-radius: 10px; padding: 8px 11px; font-weight: 700; cursor: pointer; }
+    .tabs {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      flex: 0 0 auto;
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tab.active {
+      background: var(--gold);
+      color: #091120;
+      border-color: transparent;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: clamp(12px, 2vw, 18px);
+      display: grid;
+      gap: 12px;
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+    }
+    input, select {
+      background: #091224;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      width: 100%;
+      font-size: 14px;
+    }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 13px;
+    }
     .btn-gold { background: var(--gold); color: #091120; }
     .btn-ok { background: var(--ok); color: #fff; }
     .btn-err { background: var(--err); color: #fff; }
     .btn-warn { background: var(--warn); color: #fff; }
     .btn-ghost { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 10px; border-bottom: 1px solid var(--border); text-align: right; vertical-align: middle; }
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+      vertical-align: middle;
+    }
+    th { color: var(--muted); font-weight: 700; }
     tr.row-warn { background: rgba(217,119,6,0.10); }
     tr.row-err { background: rgba(220,38,38,0.14); }
     .hidden { display: none !important; }
-    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: grid; place-items: center; padding: 16px; z-index: 50; }
-    .modal-box { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; max-width: 720px; width: 100%; display: grid; gap: 12px; }
-    .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-    .photos img { width: 100%; border-radius: 12px; border: 1px solid var(--border); }
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.78);
+      display: grid;
+      place-items: center;
+      padding: 14px;
+      z-index: 50;
+      overflow-y: auto;
+    }
+    .modal-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      max-width: 760px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      display: grid;
+      gap: 12px;
+    }
+    .photos {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .photos img {
+      width: 100%;
+      max-height: 55vh;
+      object-fit: contain;
+      background: #091224;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
     .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-    .summary-bar { display: flex; flex-wrap: wrap; gap: 10px; }
-    .summary-box { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; min-width: 170px; }
+    .bonus-input { width: 95px !important; }
+    .rate-cell-input { width: 92px !important; }
+    .summary-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .summary-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
     .summary-box small { color: var(--muted); display: block; font-size: 12px; }
     .summary-box strong { color: var(--gold-2); font-size: 17px; }
-    .chat-msg { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+    .chat-msg {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .chat-composer {
+      display: grid;
+      grid-template-columns: minmax(180px, 260px) 1fr auto;
+      gap: 8px;
+    }
+    .week-select { width: auto; min-width: 220px; }
+    .week-date { width: auto; }
+    .audit-filter { width: auto; min-width: 200px; }
+
+    /* شاشات متوسطة وصغيرة (جوال وأجهزة لوحية) */
+    @media (max-width: 900px) {
+      .chat-composer { grid-template-columns: 1fr; }
+      .week-select, .week-date, .audit-filter, .rate-input {
+        width: 100% !important;
+        min-width: 0;
+      }
+      .toolbar > button { flex: 1 1 auto; }
+    }
+
+    @media (max-width: 768px) {
+      .top-controls, .rate-label, .badge { width: 100%; justify-content: space-between; }
+      .badge { text-align: center; }
+
+      table.responsive-cards thead { display: none; }
+      table.responsive-cards,
+      table.responsive-cards tbody,
+      table.responsive-cards tr,
+      table.responsive-cards td {
+        display: block;
+        width: 100%;
+      }
+      table.responsive-cards tr {
+        background: var(--card-2);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+      }
+      table.responsive-cards td {
+        border: 0;
+        border-bottom: 1px dashed rgba(255,255,255,0.08);
+        padding: 7px 0;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+      table.responsive-cards td:last-child { border-bottom: 0; }
+      table.responsive-cards td::before {
+        content: attr(data-label);
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 700;
+      }
+      table.responsive-cards td.td-stack {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      table.responsive-cards td.td-empty {
+        justify-content: center;
+      }
+      table.responsive-cards td.td-empty::before { display: none; }
+      .actions { width: 100%; }
+      .actions > button { flex: 1 1 auto; }
+      .bonus-input, .rate-cell-input { width: 100% !important; }
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="top">
       <div>
-        <strong style="font-size:20px">MDT TAXI — لوحة تحكم الإدارة</strong>
+        <strong style="font-size:clamp(17px,2.2vw,21px)">MDT TAXI — لوحة تحكم الإدارة</strong>
         <div style="font-size:12px;color:var(--muted)">الأستاذ: محمد الطويل • الورديات: 05:00 صباحاً / 05:00 مساءً</div>
       </div>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-        <label style="display:flex;align-items:center;gap:6px;font-size:13px">
+      <div class="top-controls">
+        <label class="rate-label">
           أجر الساعة العام:
-          <input id="defaultRateInput" type="number" style="width:120px" onchange="saveDefaultRate()" />
+          <input id="defaultRateInput" class="rate-input" type="number" onchange="saveDefaultRate()" />
         </label>
         <div id="latencyBadge" class="badge off">جاري الاتصال...</div>
       </div>
     </div>
 
-    <div class="tabs">
+    <div class="tabs" role="tablist">
       <button class="tab active" data-t="cars" onclick="switchTab('cars')">الأسطول والسائقون</button>
       <button class="tab" data-t="active" onclick="switchTab('active')">السائقين في وردية <span id="activeAlertCount"></span></button>
       <button class="tab" data-t="finance" onclick="switchTab('finance')">الأرشيف المالي الأسبوعي</button>
@@ -100,8 +331,8 @@
         <input id="nightPhone" placeholder="هاتف الليلي" />
         <button class="btn-gold" onclick="addCar()">إضافة سيارة</button>
       </div>
-      <div style="overflow-x:auto">
-        <table>
+      <div class="table-wrap">
+        <table class="responsive-cards">
           <thead>
             <tr><th>اسم السيارة</th><th>النهاري</th><th>الليلي</th><th>إجراءات</th></tr>
           </thead>
@@ -111,25 +342,27 @@
     </div>
 
     <div id="tab-active" class="card hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <div class="section-head">
         <h3 style="margin:0">الورديات النشطة لحظياً</h3>
         <div id="activeOverdueBanner" style="font-size:12px;color:var(--muted)">تنبيه تلقائي للورديات التي تتجاوز 13 ساعة</div>
       </div>
-      <table>
-        <thead><tr><th>السيارة</th><th>السائق</th><th>الشفت</th><th>وقت البدء</th><th>المدة</th><th>إجراء</th></tr></thead>
-        <tbody id="activeTable"></tbody>
-      </table>
+      <div class="table-wrap">
+        <table class="responsive-cards">
+          <thead><tr><th>السيارة</th><th>السائق</th><th>الشفت</th><th>وقت البدء</th><th>المدة</th><th>إجراء</th></tr></thead>
+          <tbody id="activeTable"></tbody>
+        </table>
+      </div>
     </div>
 
     <div id="tab-finance" class="card hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+      <div class="section-head">
         <div>
           <h3 style="margin:0">الأرشيف المالي الأسبوعي (سبت – جمعة)</h3>
           <div id="weekRangeLabel" style="font-size:12px;color:var(--gold-2);margin-top:2px"></div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <select id="weekArchiveSelect" style="width:auto;min-width:260px" onchange="onSelectArchiveWeek()"></select>
-          <input id="weekSelect" type="date" style="width:auto" onchange="renderFinance()" />
+        <div class="toolbar">
+          <select id="weekArchiveSelect" class="week-select" onchange="onSelectArchiveWeek()"></select>
+          <input id="weekSelect" class="week-date" type="date" onchange="renderFinance()" />
           <button class="btn-ghost" onclick="exportWeekCSV()">تصدير CSV</button>
           <button class="btn-warn" onclick="cleanupOldWeekPhotos(true)">تنظيف صور الأسابيع السابقة</button>
         </div>
@@ -142,8 +375,8 @@
         <div class="summary-box"><small>إجمالي الصافي</small><strong id="sumNet">0</strong></div>
       </div>
 
-      <div style="overflow-x:auto">
-        <table>
+      <div class="table-wrap">
+        <table class="responsive-cards">
           <thead>
             <tr>
               <th>السائق</th><th>السيارة</th><th>الساعات</th><th>أجر الساعة</th>
@@ -155,8 +388,8 @@
       </div>
 
       <h3 style="margin:10px 0 0">سجل الورديات التفصيلي (وقت البدء والانتهاء)</h3>
-      <div style="overflow-x:auto">
-        <table>
+      <div class="table-wrap">
+        <table class="responsive-cards">
           <thead>
             <tr>
               <th>السائق</th><th>السيارة</th><th>الشفت</th><th>وقت البدء</th>
@@ -184,8 +417,8 @@
       </div>
 
       <h3 style="margin:8px 0 0">سجل السلف والطلبات</h3>
-      <div style="overflow-x:auto">
-        <table>
+      <div class="table-wrap">
+        <table class="responsive-cards">
           <thead><tr><th>السائق</th><th>المبلغ</th><th>ملاحظة</th><th>الحالة</th><th>إجراءات</th></tr></thead>
           <tbody id="advTable"></tbody>
         </table>
@@ -194,18 +427,18 @@
 
     <div id="tab-chat" class="card hidden">
       <h3 style="margin:0">الدردشة مع السائقين</h3>
-      <div id="adminChatList" style="display:grid;gap:8px;max-height:320px;overflow-y:auto"></div>
-      <div style="display:flex;gap:8px">
-        <select id="chatDriverSelect" style="max-width:260px"></select>
+      <div id="adminChatList" style="display:grid;gap:8px;max-height:360px;overflow-y:auto"></div>
+      <div class="chat-composer">
+        <select id="chatDriverSelect"></select>
         <input id="adminChatInput" placeholder="اكتب رداً للسائق..." />
         <button class="btn-gold" onclick="sendAdminChat()">إرسال</button>
       </div>
     </div>
 
     <div id="tab-audit" class="card hidden">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+      <div class="section-head">
         <h3 style="margin:0">سجل التدقيق الإداري (Audit Log)</h3>
-        <select id="auditFilter" style="width:auto;min-width:220px" onchange="renderAuditLogs()">
+        <select id="auditFilter" class="audit-filter" onchange="renderAuditLogs()">
           <option value="all">كل الإجراءات</option>
           <option value="manual_hours">إضافة ساعات يدوية</option>
           <option value="advance_edit">تعديل سلفة</option>
@@ -213,8 +446,8 @@
           <option value="force_end_shift">إنهاء وردية قسراً</option>
         </select>
       </div>
-      <div style="overflow-x:auto">
-        <table>
+      <div class="table-wrap">
+        <table class="responsive-cards">
           <thead>
             <tr><th>الوقت</th><th>الإجراء</th><th>السائق</th><th>السيارة</th><th>التفاصيل</th><th>المسؤول</th></tr>
           </thead>
@@ -226,7 +459,7 @@
 
   <div id="photoModal" class="modal hidden" onclick="if(event.target===this)closeModal()">
     <div class="modal-box">
-      <div style="display:flex;justify-content:space-between;align-items:center">
+      <div class="section-head">
         <strong id="modalTitle">صور العدادات</strong>
         <button class="btn-ghost" onclick="closeModal()">إغلاق</button>
       </div>
@@ -301,14 +534,12 @@
     function getSaturdayOfWeek(value = new Date()) {
       const d = parseDateInput(value);
       d.setHours(0, 0, 0, 0);
-      const day = d.getDay(); // 6 = Saturday
+      const day = d.getDay();
       const diff = (day + 1) % 7;
       d.setDate(d.getDate() - diff);
       return d;
     }
 
-    // الأسبوع التشغيلي (سبت – جمعة) ينتهي بعد إغلاق آخر وردية مسائية للجمعة
-    // مع إبقاء الامتداد الليلي المبكر فجر السبت (قبل 05:30) ضمن أسبوع الجمعة السابق.
     function getOperationalDate(value = new Date(), options = {}) {
       const d = parseDateInput(value);
       if (typeof value === "number" || value instanceof Date) {
@@ -524,9 +755,9 @@
       const label = shift === "day" ? "نهاري" : "ليلي";
       const rate = slot?.rate || state.settings?.defaultRate || 1000;
       return `
-        <div><strong>${slot?.name || "-"}</strong> <small>(${slot?.phone || ""})</small></div>
+        <div><strong>${slot?.name || "-"}</strong> <small style="color:var(--muted)">(${slot?.phone || ""})</small></div>
         <div class="actions">
-          <input type="number" style="width:92px" title="أجر الساعة (${label})" value="${rate}" onchange="setDriverRate('${car.id}','${shift}',this.value)" />
+          <input type="number" class="rate-cell-input" title="أجر الساعة (${label})" value="${rate}" onchange="setDriverRate('${car.id}','${shift}',this.value)" />
           <button class="btn-ok" onclick="addDriverHours('${car.id}','${shift}')">+ ساعات</button>
           <button class="btn-ghost" onclick="transferDriver('${car.id}','${shift}')">نقل</button>
           <button class="btn-err" onclick="removeDriver('${car.id}','${shift}')">حذف سائق</button>
@@ -536,12 +767,12 @@
 
     function renderCars() {
       const rows = Object.values(state.cars || {}).map(c => `<tr>
-        <td><strong>${getCarLabel(c, c.id)}</strong></td>
-        <td>${renderDriverCell(c, "day")}</td>
-        <td>${renderDriverCell(c, "night")}</td>
-        <td><button class="btn-err" onclick="deleteCar('${c.id}')">حذف سيارة</button></td>
+        <td data-label="السيارة"><strong>${getCarLabel(c, c.id)}</strong></td>
+        <td data-label="النهاري" class="td-stack">${renderDriverCell(c, "day")}</td>
+        <td data-label="الليلي" class="td-stack">${renderDriverCell(c, "night")}</td>
+        <td data-label="إجراءات"><button class="btn-err" onclick="deleteCar('${c.id}')">حذف سيارة</button></td>
       </tr>`).join("");
-      document.getElementById("carsTable").innerHTML = rows || `<tr><td colspan="4">لا توجد سيارات</td></tr>`;
+      document.getElementById("carsTable").innerHTML = rows || `<tr><td colspan="4" class="td-empty">لا توجد سيارات</td></tr>`;
     }
 
     async function setDriverRate(carId, shift, val) {
@@ -597,14 +828,16 @@
         }
 
         return `<tr class="${rowClass}">
-          <td>${carLabel}</td><td>${a.driverName}</td><td>${a.shift === "day" ? "نهاري" : "ليلي"}</td>
-          <td>${formatDateTime(a.startTime)}</td>
-          <td>${Math.floor(mins / 60)}س ${mins % 60}د ${alertPill}</td>
-          <td><button class="btn-err" onclick="adminEndShift('${a.carId}')">إنهاء وردية</button></td>
+          <td data-label="السيارة">${carLabel}</td>
+          <td data-label="السائق">${a.driverName}</td>
+          <td data-label="الشفت">${a.shift === "day" ? "نهاري" : "ليلي"}</td>
+          <td data-label="وقت البدء">${formatDateTime(a.startTime)}</td>
+          <td data-label="المدة">${Math.floor(mins / 60)}س ${mins % 60}د ${alertPill}</td>
+          <td data-label="إجراء"><button class="btn-err" onclick="adminEndShift('${a.carId}')">إنهاء وردية</button></td>
         </tr>`;
       }).join("");
 
-      document.getElementById("activeTable").innerHTML = rows || `<tr><td colspan="6">لا توجد ورديات نشطة</td></tr>`;
+      document.getElementById("activeTable").innerHTML = rows || `<tr><td colspan="6" class="td-empty">لا توجد ورديات نشطة</td></tr>`;
       document.getElementById("activeAlertCount").textContent = overdueCount ? `(${overdueCount} متأخرة)` : "";
       document.getElementById("activeOverdueBanner").innerHTML = overdueCount
         ? `<span class="pill warn">يوجد ${overdueCount} وردية تجاوزت ${OVERDUE_WARN_HOURS} ساعة</span>`
@@ -739,23 +972,26 @@
         const hasPhotos = Boolean(g.startPhoto || g.endPhoto);
 
         return `<tr>
-          <td>${g.driverName}</td><td>${g.carName}</td><td>${g.hours.toFixed(2)}</td><td>${rate}</td>
-          <td>
-            <input type="number" style="width:95px" value="${bonus}" ${g.hasUnsettled ? "" : "disabled"} onchange="setBonus('${weekKey}','${g.driverKey}',this.value)" />
+          <td data-label="السائق">${g.driverName}</td>
+          <td data-label="السيارة">${g.carName}</td>
+          <td data-label="الساعات">${g.hours.toFixed(2)}</td>
+          <td data-label="أجر الساعة">${rate}</td>
+          <td data-label="تعديل/مكافأة" class="td-stack">
+            <input type="number" class="bonus-input" value="${bonus}" ${g.hasUnsettled ? "" : "disabled"} onchange="setBonus('${weekKey}','${g.driverKey}',this.value)" />
             ${g.hasUnsettled ? `<div class="actions">
               <button class="btn-ok" onclick="quickAdjustBonus('${weekKey}','${g.driverKey}',5000)">+5000</button>
               <button class="btn-warn" onclick="quickAdjustBonus('${weekKey}','${g.driverKey}',-5000)">-5000</button>
               <button class="btn-ghost" onclick="setBonus('${weekKey}','${g.driverKey}',0)">تصفير</button>
             </div>` : ""}
           </td>
-          <td>${advancesSum.toLocaleString()}</td>
-          <td><strong>${net.toLocaleString()}</strong></td>
-          <td>${hasPhotos ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(g.driverName)},${JSON.stringify(g.startPhoto||"")},${JSON.stringify(g.endPhoto||"")})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
-          <td>${statusBtn}</td>
+          <td data-label="سلف معتمدة">${advancesSum.toLocaleString()}</td>
+          <td data-label="الصافي"><strong>${net.toLocaleString()}</strong></td>
+          <td data-label="العدادات">${hasPhotos ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(g.driverName)},${JSON.stringify(g.startPhoto||"")},${JSON.stringify(g.endPhoto||"")})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
+          <td data-label="الحالة">${statusBtn}</td>
         </tr>`;
       }).join("");
 
-      document.getElementById("financeTable").innerHTML = rows || `<tr><td colspan="9">لا توجد ورديات مسجلة في هذا الأسبوع</td></tr>`;
+      document.getElementById("financeTable").innerHTML = rows || `<tr><td colspan="9" class="td-empty">لا توجد ورديات مسجلة في هذا الأسبوع</td></tr>`;
       document.getElementById("sumHours").textContent = sumHours.toFixed(2);
       document.getElementById("sumGross").textContent = sumGross.toLocaleString();
       document.getElementById("sumAdvances").textContent = sumAdvances.toLocaleString();
@@ -769,13 +1005,16 @@
           : (sh.settled ? `<span class="pill done">مؤرشف</span>` : `<span class="pill">مفتوح</span>`);
         const hasPhotos = Boolean(sh.startPhoto || sh.endPhoto);
         return `<tr>
-          <td>${sh.driverName}</td><td>${carLabel}</td><td>${sh.shift === "day" ? "نهاري" : "ليلي"}</td>
-          <td>${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.startTime)}</td>
-          <td>${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.endTime)}</td>
-          <td>${Number(sh.hours || 0).toFixed(2)}</td><td>${badge}</td>
-          <td>${hasPhotos ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(sh.driverName)},${JSON.stringify(sh.startPhoto||"")},${JSON.stringify(sh.endPhoto||"")})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
+          <td data-label="السائق">${sh.driverName}</td>
+          <td data-label="السيارة">${carLabel}</td>
+          <td data-label="الشفت">${sh.shift === "day" ? "نهاري" : "ليلي"}</td>
+          <td data-label="وقت البدء">${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.startTime)}</td>
+          <td data-label="وقت الانتهاء">${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.endTime)}</td>
+          <td data-label="الساعات">${Number(sh.hours || 0).toFixed(2)}</td>
+          <td data-label="الحالة">${badge}</td>
+          <td data-label="العدادات">${hasPhotos ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(sh.driverName)},${JSON.stringify(sh.startPhoto||"")},${JSON.stringify(sh.endPhoto||"")})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
         </tr>`;
-      }).join("") || `<tr><td colspan="8">لا توجد ورديات</td></tr>`;
+      }).join("") || `<tr><td colspan="8" class="td-empty">لا توجد ورديات</td></tr>`;
     }
 
     function exportWeekCSV() {
@@ -888,9 +1127,11 @@
         const pillClass = a.status === "approved" ? "done" : (a.status === "rejected" ? "err" : "warn");
         const statusText = a.status === "approved" ? "موافق عليها" : (a.status === "rejected" ? "مرفوضة" : "قيد المراجعة");
         return `<tr>
-          <td>${a.driverName || a.driverKey}</td><td>${Number(a.amount || 0).toLocaleString()}</td>
-          <td>${a.note || "—"}</td><td><span class="pill ${pillClass}">${statusText}</span></td>
-          <td>
+          <td data-label="السائق">${a.driverName || a.driverKey}</td>
+          <td data-label="المبلغ">${Number(a.amount || 0).toLocaleString()}</td>
+          <td data-label="ملاحظة">${a.note || "—"}</td>
+          <td data-label="الحالة"><span class="pill ${pillClass}">${statusText}</span></td>
+          <td data-label="إجراءات" class="td-stack">
             <div class="actions">
               <button class="btn-ok" onclick="setAdvanceStatus('${a.id}','approved')">اعتماد</button>
               <button class="btn-warn" onclick="setAdvanceStatus('${a.id}','rejected')">رفض</button>
@@ -899,7 +1140,7 @@
             </div>
           </td>
         </tr>`;
-      }).join("") || `<tr><td colspan="5">لا توجد سلف مسجلة</td></tr>`;
+      }).join("") || `<tr><td colspan="5" class="td-empty">لا توجد سلف مسجلة</td></tr>`;
     }
 
     async function sendAdminChat() {
@@ -919,7 +1160,7 @@
       document.getElementById("adminChatList").innerHTML = msgs.slice(-60).map(m => `
         <div class="chat-msg">
           <strong>${m.senderName || m.sender}</strong> <small style="color:var(--muted)">(${m.driverKey || ""}) • ${formatDateTime(m.createdAt)}</small>
-          <div style="margin-top:4px">${m.text || ""}</div>
+          <div style="margin-top:4px;word-break:break-word">${m.text || ""}</div>
         </div>
       `).join("") || `<div style="color:var(--muted)">لا توجد رسائل بعد</div>`;
     }
@@ -935,12 +1176,14 @@
 
       document.getElementById("auditTable").innerHTML = list.slice(0, 100).map(item => `
         <tr>
-          <td>${formatDateTime(item.createdAt)}</td>
-          <td><span class="pill">${item.actionLabel || item.action}</span></td>
-          <td>${item.driverName || "—"}</td><td>${item.carName || "—"}</td>
-          <td>${item.summary || "—"}</td><td>${item.actor || ADMIN_ACTOR}</td>
+          <td data-label="الوقت">${formatDateTime(item.createdAt)}</td>
+          <td data-label="الإجراء"><span class="pill">${item.actionLabel || item.action}</span></td>
+          <td data-label="السائق">${item.driverName || "—"}</td>
+          <td data-label="السيارة">${item.carName || "—"}</td>
+          <td data-label="التفاصيل">${item.summary || "—"}</td>
+          <td data-label="المسؤول">${item.actor || ADMIN_ACTOR}</td>
         </tr>
-      `).join("") || `<tr><td colspan="6">لا توجد سجلات تدقيق بعد</td></tr>`;
+      `).join("") || `<tr><td colspan="6" class="td-empty">لا توجد سجلات تدقيق بعد</td></tr>`;
     }
 
     monitorLatency();
