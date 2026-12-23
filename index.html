@@ -34,6 +34,8 @@
     .badge.off { background: rgba(220,38,38,0.16); color: #fca5a5; }
     .pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--card-2); color: var(--gold-2); }
     .pill.done { background: rgba(22,163,74,0.2); color: #86efac; }
+    .pill.warn { background: rgba(217,119,6,0.22); color: #fcd34d; }
+    .pill.err { background: rgba(220,38,38,0.22); color: #fca5a5; }
     .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
     .tab { background: var(--card); color: var(--muted); border: 1px solid var(--border); padding: 10px 14px; border-radius: 12px; font-weight: 700; cursor: pointer; }
     .tab.active { background: var(--gold); color: #091120; border-color: transparent; }
@@ -58,6 +60,7 @@
     .summary-box { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; min-width: 170px; }
     .summary-box small { color: var(--muted); display: block; font-size: 12px; }
     .summary-box strong { color: var(--gold-2); font-size: 17px; }
+    .chat-msg { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
   </style>
 </head>
 <body>
@@ -65,7 +68,7 @@
     <div class="top">
       <div>
         <strong style="font-size:20px">MDT TAXI — لوحة تحكم الإدارة</strong>
-        <div style="font-size:12px;color:var(--muted)">الأستاذ:محمد الطويل</div>
+        <div style="font-size:12px;color:var(--muted)">الأستاذ: محمد الطويل</div>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <label style="display:flex;align-items:center;gap:6px;font-size:13px">
@@ -82,6 +85,7 @@
       <button class="tab" data-t="finance" onclick="switchTab('finance')">الأرشيف المالي الأسبوعي</button>
       <button class="tab" data-t="advances" onclick="switchTab('advances')">السلف والمبالغ <span id="advCount"></span></button>
       <button class="tab" data-t="chat" onclick="switchTab('chat')">الدردشة</button>
+      <button class="tab" data-t="audit" onclick="switchTab('audit')">سجل التدقيق <span id="auditCount"></span></button>
     </div>
 
     <div id="tab-cars" class="card">
@@ -192,6 +196,27 @@
         <button class="btn-gold" onclick="sendAdminChat()">إرسال</button>
       </div>
     </div>
+
+    <div id="tab-audit" class="card hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <h3 style="margin:0">سجل التدقيق الإداري (Audit Log)</h3>
+        <select id="auditFilter" style="width:auto;min-width:220px" onchange="renderAuditLogs()">
+          <option value="all">كل الإجراءات</option>
+          <option value="manual_hours">إضافة ساعات يدوية</option>
+          <option value="advance_edit">تعديل سلفة</option>
+          <option value="driver_transfer">نقل سائق</option>
+          <option value="force_end_shift">إنهاء وردية قسراً</option>
+        </select>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th>الوقت</th><th>الإجراء</th><th>السائق</th><th>السيارة</th><th>التفاصيل</th><th>المسؤول</th></tr>
+          </thead>
+          <tbody id="auditTable"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 
   <div id="photoModal" class="modal hidden" onclick="if(event.target===this)closeModal()">
@@ -209,6 +234,7 @@
 
   <script>
     const ROOT_PATH = "mdt_taxi";
+    const ADMIN_ACTOR = "المدير";
     const firebaseConfig = {
       apiKey: "AIzaSyARradmuQgOYf5gvJaPY2NUXz3LgPeG_TI",
       authDomain: "mdttaxi.firebaseapp.com",
@@ -224,8 +250,44 @@
     const db = firebase.database();
     const rootRef = db.ref(ROOT_PATH);
 
-    let state = { cars: {}, shifts: {}, activeShifts: {}, advances: {}, chat: {}, adjustments: {}, archives: {}, settings: { defaultRate: 1000 } };
+    let state = {
+      cars: {}, shifts: {}, activeShifts: {}, advances: {},
+      chat: {}, adjustments: {}, archives: {}, auditLogs: {},
+      settings: { defaultRate: 1000 }
+    };
     let isCleaningPhotos = false;
+
+    async function logAdminAudit({
+      action,
+      actionLabel,
+      targetType = "system",
+      targetId = "",
+      driverName = "",
+      carName = "",
+      summary = "",
+      before = null,
+      after = null
+    }) {
+      try {
+        const ref = rootRef.child("auditLogs").push();
+        await ref.set({
+          id: ref.key,
+          action,
+          actionLabel,
+          actor: ADMIN_ACTOR,
+          targetType,
+          targetId,
+          driverName,
+          carName,
+          summary,
+          before,
+          after,
+          createdAt: Date.now()
+        });
+      } catch (err) {
+        console.error("فشل حفظ سجل التدقيق:", err);
+      }
+    }
 
     function toLocalDateKey(d) {
       const y = d.getFullYear();
@@ -247,7 +309,7 @@
     function getSaturdayOfWeek(value = new Date()) {
       const d = parseDateInput(value);
       d.setHours(0, 0, 0, 0);
-      const day = d.getDay(); // 6 = Saturday
+      const day = d.getDay();
       const diff = (day + 1) % 7;
       d.setDate(d.getDate() - diff);
       return d;
@@ -270,11 +332,7 @@
       const d = new Date(Number(ts));
       if (Number.isNaN(d.getTime())) return "—";
       return d.toLocaleString("ar-SY", {
-        weekday: "short",
-        month: "numeric",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit"
+        weekday: "short", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"
       });
     }
 
@@ -286,8 +344,8 @@
       const drivers = new Map();
       Object.values(state.cars || {}).forEach(c => {
         const label = getCarLabel(c, c.id);
-        if (c.dayDriver?.name) drivers.set(`${c.id}_day`, { name: c.dayDriver.name, carId: c.id, carName: label });
-        if (c.nightDriver?.name) drivers.set(`${c.id}_night`, { name: c.nightDriver.name, carId: c.id, carName: label });
+        if (c.dayDriver?.name) drivers.set(`${c.id}_day`, { key: `${c.id}_day`, name: c.dayDriver.name, carId: c.id, carName: label });
+        if (c.nightDriver?.name) drivers.set(`${c.id}_night`, { key: `${c.id}_night`, name: c.nightDriver.name, carId: c.id, carName: label });
       });
       return drivers;
     }
@@ -341,7 +399,9 @@
 
     function switchTab(name) {
       document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.t === name));
-      ["cars", "active", "finance", "advances", "chat"].forEach(k => document.getElementById(`tab-${k}`).classList.toggle("hidden", k !== name));
+      ["cars", "active", "finance", "advances", "chat", "audit"].forEach(k => {
+        document.getElementById(`tab-${k}`).classList.toggle("hidden", k !== name);
+      });
     }
 
     async function saveDefaultRate() {
@@ -391,22 +451,27 @@
 
       const now = Date.now();
       const shiftId = rootRef.child("shifts").push().key;
+      const carLabel = getCarLabel(car, carId);
       await rootRef.child(`shifts/${shiftId}`).set({
-        id: shiftId,
-        carId,
-        carName: getCarLabel(car, carId),
-        shift,
-        driverKey: `${carId}_${shift}`,
-        driverName: slot.name,
-        weekKey: getWeekKey(now),
-        startTime: now,
-        endTime: now,
-        hours: Number(hours.toFixed(2)),
-        startPhoto: "",
-        endPhoto: "",
-        manualHours: true,
-        endedBy: "admin"
+        id: shiftId, carId, carName: carLabel, shift,
+        driverKey: `${carId}_${shift}`, driverName: slot.name,
+        weekKey: getWeekKey(now), startTime: now, endTime: now,
+        hours: Number(hours.toFixed(2)), startPhoto: "", endPhoto: "",
+        manualHours: true, endedBy: "admin"
       });
+
+      await logAdminAudit({
+        action: "manual_hours",
+        actionLabel: "إضافة ساعات يدوية",
+        targetType: "shift",
+        targetId: shiftId,
+        driverName: slot.name,
+        carName: carLabel,
+        summary: `إضافة ${hours} ساعة يدوية (${shift === "day" ? "نهاري" : "ليلي"})`,
+        before: null,
+        after: { hours }
+      });
+
       alert(`تمت إضافة ${hours} ساعة للسائق ${slot.name}`);
     }
 
@@ -418,14 +483,29 @@
       if (!input) return;
       const targetEntry = entries.find(([id, c]) => id === input.trim() || getCarLabel(c, id) === input.trim());
       if (!targetEntry) return alert("لم يتم العثور على السيارة الهدف");
-      const [toCarId] = targetEntry;
+      const [toCarId, toCar] = targetEntry;
       const targetShift = confirm("نقل إلى الشفت النهاري؟ (إلغاء = ليلي)") ? "day" : "night";
       const fromCar = state.cars[fromCarId];
       const driverObj = shift === "day" ? fromCar.dayDriver : fromCar.nightDriver;
+      const fromLabel = getCarLabel(fromCar, fromCarId);
+      const toLabel = getCarLabel(toCar, toCarId);
+
       const updates = {};
       updates[`cars/${toCarId}/${targetShift}Driver`] = driverObj;
       updates[`cars/${fromCarId}/${shift}Driver`] = { name: "", phone: "", rate: state.settings?.defaultRate || 1000 };
       await rootRef.update(updates);
+
+      await logAdminAudit({
+        action: "driver_transfer",
+        actionLabel: "نقل سائق",
+        targetType: "driver",
+        targetId: `${fromCarId}_${shift}->${toCarId}_${targetShift}`,
+        driverName: driverObj?.name || "",
+        carName: toLabel,
+        summary: `نقل من ${fromLabel} (${shift === "day" ? "نهاري" : "ليلي"}) إلى ${toLabel} (${targetShift === "day" ? "نهاري" : "ليلي"})`,
+        before: { carId: fromCarId, carName: fromLabel, shift },
+        after: { carId: toCarId, carName: toLabel, shift: targetShift }
+      });
     }
 
     function renderDriverCell(car, shift) {
@@ -473,6 +553,18 @@
       };
       updates[`activeShifts/${carId}`] = null;
       await rootRef.update(updates);
+
+      await logAdminAudit({
+        action: "force_end_shift",
+        actionLabel: "إنهاء وردية قسراً",
+        targetType: "shift",
+        targetId: shiftId,
+        driverName: active.driverName || "",
+        carName: carLabel,
+        summary: `إنهاء وردية ${active.shift === "day" ? "نهاري" : "ليلي"} قسراً (${hours} ساعة)`,
+        before: { status: "active", startTime: active.startTime },
+        after: { status: "force_ended", endTime, hours }
+      });
     }
 
     function renderActive() {
@@ -534,16 +626,10 @@
         updates[`shifts/${id}/settledAt`] = Date.now();
       });
       updates[`archives/${weekKey}/${driverKey}`] = {
-        weekKey,
-        driverKey,
+        weekKey, driverKey,
         driverName: shiftsInWeek[0]?.[1]?.driverName || slot?.name || driverKey,
         carName: getCarLabel(car, shiftsInWeek[0]?.[1]?.carName || carId),
-        hours: Number(totalHours.toFixed(2)),
-        rate,
-        bonus,
-        advancesSum,
-        net,
-        settledAt: Date.now()
+        hours: Number(totalHours.toFixed(2)), rate, bonus, advancesSum, net, settledAt: Date.now()
       };
       await rootRef.update(updates);
     }
@@ -589,13 +675,8 @@
         const carLabel = getCarLabel(state.cars?.[sh.carId], sh.carName || sh.plate || sh.carId);
         if (!groups[sh.driverKey]) {
           groups[sh.driverKey] = {
-            driverKey: sh.driverKey,
-            driverName: sh.driverName,
-            carName: carLabel,
-            hours: 0,
-            hasUnsettled: false,
-            startPhoto: sh.startPhoto,
-            endPhoto: sh.endPhoto
+            driverKey: sh.driverKey, driverName: sh.driverName, carName: carLabel,
+            hours: 0, hasUnsettled: false, startPhoto: sh.startPhoto, endPhoto: sh.endPhoto
           };
         }
         groups[sh.driverKey].hours += Number(sh.hours || 0);
@@ -630,7 +711,6 @@
         const statusBtn = g.hasUnsettled
           ? `<button class="btn-ok" onclick="settleWeek('${weekKey}','${g.driverKey}')">تقبيض وأرشفة</button>`
           : `<span class="pill done">مؤرشف / مقبوض</span>`;
-
         const hasPhotos = Boolean(g.startPhoto || g.endPhoto);
 
         return `<tr>
@@ -664,35 +744,29 @@
           : (sh.settled ? `<span class="pill done">مؤرشف</span>` : `<span class="pill">مفتوح</span>`);
         const hasPhotos = Boolean(sh.startPhoto || sh.endPhoto);
         return `<tr>
-          <td>${sh.driverName}</td>
-          <td>${carLabel}</td>
-          <td>${sh.shift === "day" ? "نهاري" : "ليلي"}</td>
+          <td>${sh.driverName}</td><td>${carLabel}</td><td>${sh.shift === "day" ? "نهاري" : "ليلي"}</td>
           <td>${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.startTime)}</td>
           <td>${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.endTime)}</td>
-          <td>${Number(sh.hours || 0).toFixed(2)}</td>
-          <td>${badge}</td>
+          <td>${Number(sh.hours || 0).toFixed(2)}</td><td>${badge}</td>
           <td>${hasPhotos ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(sh.driverName)},${JSON.stringify(sh.startPhoto||"")},${JSON.stringify(sh.endPhoto||"")})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
         </tr>`;
-      }).join("") || `<tr><td colspan="8">لا توجد ورديات في هذا الأسبوع</td></tr>`;
+      }).join("") || `<tr><td colspan="8">لا توجد ورديات</td></tr>`;
     }
 
     function exportWeekCSV() {
       const weekKey = getWeekKey(document.getElementById("weekSelect").value || new Date());
-      const rows = [["السائق", "السيارة", "الشفت", "وقت البدء", "وقت الانتهاء", "الساعات", "الحالة"]];
-      Object.values(state.shifts || {}).forEach(sh => {
-        const wk = sh.weekKey || getWeekKey(sh.startTime || sh.endTime || Date.now());
-        if (wk !== weekKey) return;
-        rows.push([
-          sh.driverName || "",
-          getCarLabel(state.cars?.[sh.carId], sh.carName || sh.carId),
-          sh.shift === "day" ? "نهاري" : "ليلي",
-          sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.startTime),
-          sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.endTime),
-          Number(sh.hours || 0).toFixed(2),
-          sh.settled ? "مؤرشف" : "غير مؤرشف"
-        ]);
+      const rows = [["السائق", "السيارة", "الساعات", "أجر الساعة", "مكافأة", "سلف معتمدة", "الصافي"]];
+      document.querySelectorAll("#financeTable tr").forEach(tr => {
+        const tds = [...tr.querySelectorAll("td")];
+        if (tds.length >= 7) {
+          const bonus = tds[4].querySelector("input")?.value ?? tds[4].textContent.trim();
+          rows.push([
+            tds[0].textContent.trim(), tds[1].textContent.trim(), tds[2].textContent.trim(),
+            tds[3].textContent.trim(), bonus, tds[5].textContent.trim(), tds[6].textContent.trim()
+          ]);
+        }
       });
-      const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\n");
+      const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -702,111 +776,193 @@
       URL.revokeObjectURL(url);
     }
 
+    function populateDriverSelects() {
+      const drivers = [...getDriversMap().values()];
+      const options = drivers.map(d => `<option value="${d.key}">${d.name} — ${d.carName}</option>`).join("");
+      const advSel = document.getElementById("advDriverSelect");
+      const chatSel = document.getElementById("chatDriverSelect");
+      if (advSel) advSel.innerHTML = options || `<option value="">لا يوجد سائقون</option>`;
+      if (chatSel) chatSel.innerHTML = options || `<option value="">لا يوجد سائقون</option>`;
+    }
+
     async function adminAddAdvance() {
       const driverKey = document.getElementById("advDriverSelect").value;
       const amount = Number(document.getElementById("advNewAmount").value);
       const note = document.getElementById("advNewNote").value.trim();
       const status = document.getElementById("advNewStatus").value;
-      const drivers = getDriversMap();
-      const info = drivers.get(driverKey);
-      if (!driverKey || !info || !amount || amount <= 0) return alert("اختر سائقاً وأدخل مبلغاً صحيحاً");
+      const driver = getDriversMap().get(driverKey);
+      if (!driverKey || !Number.isFinite(amount) || amount <= 0) return alert("اختر سائقاً وأدخل مبلغاً صحيحاً");
 
-      const id = rootRef.child("advances").push().key;
-      await rootRef.child(`advances/${id}`).set({
-        id,
-        driverKey,
-        driverName: info.name,
-        carId: info.carId,
-        carName: info.carName,
-        weekKey: getWeekKey(),
-        amount,
-        note: note || "سلفة مضافة من الإدارة",
-        status,
-        createdAt: Date.now()
+      const now = Date.now();
+      const ref = rootRef.child("advances").push();
+      await ref.set({
+        id: ref.key, driverKey, driverName: driver?.name || driverKey,
+        amount, note, status, weekKey: getWeekKey(now), createdAt: now
       });
+
+      await logAdminAudit({
+        action: "advance_edit",
+        actionLabel: "تعديل سلفة",
+        targetType: "advance",
+        targetId: ref.key,
+        driverName: driver?.name || driverKey,
+        carName: driver?.carName || "",
+        summary: `إضافة سلفة جديدة بقيمة ${amount.toLocaleString()} (${status})`,
+        before: null,
+        after: { amount, status, note }
+      });
+
       document.getElementById("advNewAmount").value = "";
       document.getElementById("advNewNote").value = "";
     }
 
-    async function editAdvanceAmount(id, currentAmount) {
-      const val = prompt("تعديل مبلغ السلفة:", currentAmount);
-      if (val === null) return;
-      const num = Number(val);
-      if (!Number.isFinite(num) || num <= 0) return alert("أدخل مبلغاً صحيحاً");
-      await rootRef.child(`advances/${id}/amount`).set(num);
+    async function setAdvanceStatus(id, status) {
+      const adv = state.advances?.[id];
+      if (!adv) return;
+      const oldStatus = adv.status;
+      await rootRef.child(`advances/${id}/status`).set(status);
+      await logAdminAudit({
+        action: "advance_edit",
+        actionLabel: "تعديل سلفة",
+        targetType: "advance",
+        targetId: id,
+        driverName: adv.driverName || "",
+        summary: `تغيير حالة السلفة (${Number(adv.amount || 0).toLocaleString()}) من ${oldStatus} إلى ${status}`,
+        before: { status: oldStatus, amount: adv.amount },
+        after: { status, amount: adv.amount }
+      });
+    }
+
+    async function editAdvance(id) {
+      const adv = state.advances?.[id];
+      if (!adv) return;
+      const newAmountInput = prompt("تعديل قيمة السلفة:", String(adv.amount || 0));
+      if (newAmountInput === null) return;
+      const newAmount = Number(newAmountInput);
+      if (!Number.isFinite(newAmount) || newAmount <= 0) return alert("مبلغ غير صالح");
+      const newNote = prompt("تعديل الملاحظة:", adv.note || "") ?? adv.note ?? "";
+
+      await rootRef.child(`advances/${id}`).update({ amount: newAmount, note: newNote, updatedAt: Date.now() });
+      await logAdminAudit({
+        action: "advance_edit",
+        actionLabel: "تعديل سلفة",
+        targetType: "advance",
+        targetId: id,
+        driverName: adv.driverName || "",
+        summary: `تعديل السلفة من ${Number(adv.amount || 0).toLocaleString()} إلى ${newAmount.toLocaleString()}`,
+        before: { amount: adv.amount, note: adv.note || "" },
+        after: { amount: newAmount, note: newNote }
+      });
     }
 
     async function deleteAdvance(id) {
-      if (!confirm("حذف هذه السلفة نهائياً؟")) return;
+      const adv = state.advances?.[id];
+      if (!adv || !confirm("حذف السلفة؟")) return;
       await rootRef.child(`advances/${id}`).remove();
-    }
-
-    async function setAdvanceStatus(id, status) {
-      await rootRef.child(`advances/${id}/status`).set(status);
+      await logAdminAudit({
+        action: "advance_edit",
+        actionLabel: "تعديل سلفة",
+        targetType: "advance",
+        targetId: id,
+        driverName: adv.driverName || "",
+        summary: `حذف سلفة بقيمة ${Number(adv.amount || 0).toLocaleString()}`,
+        before: { amount: adv.amount, status: adv.status },
+        after: null
+      });
     }
 
     function renderAdvances() {
-      const drivers = getDriversMap();
-      const advSel = document.getElementById("advDriverSelect");
-      const prevAdv = advSel.value;
-      advSel.innerHTML = [...drivers.entries()].map(([k, info]) => `<option value="${k}">${info.name} (${info.carName})</option>`).join("");
-      if (prevAdv && drivers.has(prevAdv)) advSel.value = prevAdv;
-
-      const list = Object.values(state.advances || {}).sort((a, b) => b.createdAt - a.createdAt);
+      const list = Object.values(state.advances || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const pendingCount = list.filter(a => a.status === "pending").length;
       document.getElementById("advCount").textContent = pendingCount ? `(${pendingCount})` : "";
-      const map = { pending: "قيد المراجعة", approved: "موافق عليها", rejected: "مرفوضة" };
-      document.getElementById("advTable").innerHTML = list.map(a => `<tr>
-        <td>${a.driverName}</td>
-        <td><strong>${Number(a.amount).toLocaleString()}</strong></td>
-        <td>${a.note || "-"}</td>
-        <td>${map[a.status] || a.status}</td>
-        <td class="actions">
-          <button class="btn-ok" onclick="setAdvanceStatus('${a.id}','approved')">موافقة</button>
-          <button class="btn-warn" onclick="setAdvanceStatus('${a.id}','rejected')">رفض</button>
-          <button class="btn-ghost" onclick="editAdvanceAmount('${a.id}',${Number(a.amount || 0)})">تعديل</button>
-          <button class="btn-err" onclick="deleteAdvance('${a.id}')">حذف</button>
-        </td>
-      </tr>`).join("") || `<tr><td colspan="5">لا توجد سلف</td></tr>`;
+
+      document.getElementById("advTable").innerHTML = list.map(a => {
+        const pillClass = a.status === "approved" ? "done" : (a.status === "rejected" ? "err" : "warn");
+        const statusText = a.status === "approved" ? "موافق عليها" : (a.status === "rejected" ? "مرفوضة" : "قيد المراجعة");
+        return `<tr>
+          <td>${a.driverName || a.driverKey}</td>
+          <td>${Number(a.amount || 0).toLocaleString()}</td>
+          <td>${a.note || "—"}</td>
+          <td><span class="pill ${pillClass}">${statusText}</span></td>
+          <td>
+            <div class="actions">
+              <button class="btn-ok" onclick="setAdvanceStatus('${a.id}','approved')">اعتماد</button>
+              <button class="btn-warn" onclick="setAdvanceStatus('${a.id}','rejected')">رفض</button>
+              <button class="btn-ghost" onclick="editAdvance('${a.id}')">تعديل</button>
+              <button class="btn-err" onclick="deleteAdvance('${a.id}')">حذف</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="5">لا توجد سلف مسجلة</td></tr>`;
     }
 
     async function sendAdminChat() {
       const driverKey = document.getElementById("chatDriverSelect").value;
-      const input = document.getElementById("adminChatInput");
-      const text = input.value.trim();
+      const text = document.getElementById("adminChatInput").value.trim();
       if (!driverKey || !text) return;
-      const id = rootRef.child("chat").push().key;
-      await rootRef.child(`chat/${id}`).set({ id, sender: "admin", driverKey, text, createdAt: Date.now() });
-      input.value = "";
+      const ref = rootRef.child("chat").push();
+      await ref.set({
+        id: ref.key, sender: "admin", senderName: ADMIN_ACTOR,
+        driverKey, text, createdAt: Date.now()
+      });
+      document.getElementById("adminChatInput").value = "";
     }
 
     function renderChat() {
-      const drivers = getDriversMap();
-      const sel = document.getElementById("chatDriverSelect");
-      const prev = sel.value;
-      sel.innerHTML = [...drivers.entries()].map(([k, info]) => `<option value="${k}">${info.name}</option>`).join("");
-      if (prev && drivers.has(prev)) sel.value = prev;
+      const msgs = Object.values(state.chat || {}).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      document.getElementById("adminChatList").innerHTML = msgs.slice(-60).map(m => `
+        <div class="chat-msg">
+          <strong>${m.senderName || m.sender}</strong> <small style="color:var(--muted)">(${m.driverKey || ""}) • ${formatDateTime(m.createdAt)}</small>
+          <div style="margin-top:4px">${m.text || ""}</div>
+        </div>
+      `).join("") || `<div style="color:var(--muted)">لا توجد رسائل بعد</div>`;
+    }
 
-      const msgs = Object.values(state.chat || {}).sort((a, b) => a.createdAt - b.createdAt);
-      document.getElementById("adminChatList").innerHTML = msgs.map(m =>
-        `<div style="background:var(--card-2);padding:10px;border-radius:10px;font-size:13px">
-          <strong>${m.sender === "admin" ? "الإدارة" : (m.driverName || m.driverKey)}</strong> → <small style="color:var(--gold-2)">${drivers.get(m.driverKey)?.name || m.driverKey}</small>: ${m.text}
-        </div>`
-      ).join("") || `<div style="color:var(--muted)">لا توجد رسائل</div>`;
+    function renderAuditLogs() {
+      const filter = document.getElementById("auditFilter")?.value || "all";
+      const list = Object.values(state.auditLogs || {})
+        .filter(item => filter === "all" || item.action === filter)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      const totalCount = Object.keys(state.auditLogs || {}).length;
+      document.getElementById("auditCount").textContent = totalCount ? `(${totalCount})` : "";
+
+      document.getElementById("auditTable").innerHTML = list.slice(0, 100).map(item => `
+        <tr>
+          <td>${formatDateTime(item.createdAt)}</td>
+          <td><span class="pill">${item.actionLabel || item.action}</span></td>
+          <td>${item.driverName || "—"}</td>
+          <td>${item.carName || "—"}</td>
+          <td>${item.summary || "—"}</td>
+          <td>${item.actor || ADMIN_ACTOR}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="6">لا توجد سجلات تدقيق بعد</td></tr>`;
     }
 
     monitorLatency();
     rootRef.on("value", (snap) => {
-      state = Object.assign({ cars: {}, shifts: {}, activeShifts: {}, advances: {}, chat: {}, adjustments: {}, archives: {}, settings: { defaultRate: 1000 } }, snap.val() || {});
+      const val = snap.val() || {};
+      state = {
+        cars: val.cars || {},
+        shifts: val.shifts || {},
+        activeShifts: val.activeShifts || {},
+        advances: val.advances || {},
+        chat: val.chat || {},
+        adjustments: val.adjustments || {},
+        archives: val.archives || {},
+        auditLogs: val.auditLogs || {},
+        settings: val.settings || { defaultRate: 1000 }
+      };
       document.getElementById("defaultRateInput").value = state.settings?.defaultRate || 1000;
-      cleanupOldWeekPhotos(false);
+      populateDriverSelects();
       renderCars();
       renderActive();
       renderFinance();
       renderAdvances();
       renderChat();
+      renderAuditLogs();
+      cleanupOldWeekPhotos(false);
     });
-    setInterval(renderActive, 30000);
   </script>
 </body>
 </html>
