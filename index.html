@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MDT TAXI — لوحة تحكم الإدارة</title>
+  <title>MDT GROUP — لوحة تحكم الإدارة</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
@@ -11,22 +11,22 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <style>
     :root {
-      --bg: #0c0b09;
-      --card: #1a1814;
-      --card-2: #24211b;
+      --bg: #07141d;
+      --card: #0f2433;
+      --card-2: #163144;
       --gold: #d4af37;
       --gold-2: #f0d06b;
-      --text: #f6f3ea;
-      --muted: #b8ae99;
+      --text: #f3f7fa;
+      --muted: #9eb3c2;
       --ok: #16a34a;
       --err: #c93b3b;
       --warn: #d4881e;
-      --border: rgba(212,175,55,0.22);
+      --border: rgba(212,175,55,0.28);
     }
     * { box-sizing: border-box; font-family: 'Tajawal', sans-serif; }
     body {
       margin: 0;
-      background: radial-gradient(circle at top, #1b1710 0%, var(--bg) 55%);
+      background: radial-gradient(circle at top, #122c3d 0%, var(--bg) 60%);
       color: var(--text);
       padding: clamp(10px, 2vw, 20px);
     }
@@ -46,7 +46,12 @@
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      box-shadow: 0 10px 26px rgba(0,0,0,0.38);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo-svg {
+      width: 54px; height: 54px; flex: 0 0 auto;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.45));
     }
     .top-controls {
       display: flex;
@@ -85,7 +90,7 @@
       font-weight: 700;
       background: var(--card-2);
       color: var(--gold-2);
-      border: 1px solid rgba(212,175,55,0.25);
+      border: 1px solid rgba(212,175,55,0.28);
       white-space: nowrap;
     }
     .pill.done { background: rgba(22,163,74,0.2); color: #86efac; border-color: rgba(22,163,74,0.35); }
@@ -114,7 +119,7 @@
     }
     .tab.active {
       background: linear-gradient(135deg, var(--gold-2), var(--gold));
-      color: #12100c;
+      color: #07141d;
       border-color: transparent;
     }
     .card {
@@ -124,7 +129,7 @@
       padding: clamp(12px, 2vw, 18px);
       display: grid;
       gap: 12px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
     }
     .section-head {
       display: flex;
@@ -144,10 +149,24 @@
       grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
       gap: 10px;
     }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+    .edit-section {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: grid;
+      gap: 8px;
+    }
+    label.field { font-size: 12px; color: var(--muted); display: grid; gap: 5px; }
     input, select {
-      background: #110f0c;
+      background: #061018;
       color: var(--text);
-      border: 1px solid rgba(212,175,55,0.24);
+      border: 1px solid rgba(212,175,55,0.28);
       border-radius: 10px;
       padding: 10px 12px;
       width: 100%;
@@ -165,16 +184,16 @@
       cursor: pointer;
       font-size: 13px;
     }
-    .btn-gold { background: linear-gradient(135deg, var(--gold-2), var(--gold)); color: #12100c; }
+    .btn-gold { background: linear-gradient(135deg, var(--gold-2), var(--gold)); color: #07141d; }
     .btn-ok { background: var(--ok); color: #fff; }
     .btn-err { background: var(--err); color: #fff; }
-    .btn-warn { background: var(--warn); color: #141009; }
+    .btn-warn { background: var(--warn); color: #07141d; }
     .btn-ghost { background: var(--card-2); color: var(--gold-2); border: 1px solid var(--border); }
     .table-wrap { width: 100%; overflow-x: auto; border-radius: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td {
       padding: 10px;
-      border-bottom: 1px solid rgba(212,175,55,0.14);
+      border-bottom: 1px solid rgba(212,175,55,0.16);
       text-align: right;
       vertical-align: middle;
     }
@@ -213,7 +232,7 @@
       width: 100%;
       max-height: 55vh;
       object-fit: contain;
-      background: #110f0c;
+      background: #061018;
       border-radius: 12px;
       border: 1px solid var(--border);
     }
@@ -246,7 +265,6 @@
     }
     .week-select { width: auto; min-width: 220px; }
     .week-date { width: auto; }
-    .audit-filter { width: auto; min-width: 200px; }
 
     .drivers-cards-grid {
       display: grid;
@@ -266,7 +284,7 @@
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      border-bottom: 1px solid rgba(212,175,55,0.16);
+      border-bottom: 1px solid rgba(212,175,55,0.18);
       padding-bottom: 8px;
     }
     .driver-summary-rows {
@@ -287,7 +305,7 @@
 
     @media (max-width: 900px) {
       .chat-composer { grid-template-columns: 1fr; }
-      .week-select, .week-date, .audit-filter, .rate-input {
+      .week-select, .week-date, .rate-input {
         width: 100% !important;
         min-width: 0;
       }
@@ -315,7 +333,7 @@
       }
       table.responsive-cards td {
         border: 0;
-        border-bottom: 1px dashed rgba(212,175,55,0.16);
+        border-bottom: 1px dashed rgba(212,175,55,0.18);
         padding: 7px 0;
         display: flex;
         flex-wrap: wrap;
@@ -347,9 +365,28 @@
 <body>
   <div class="wrap">
     <div class="top">
-      <div>
-        <strong style="font-size:clamp(17px,2.2vw,21px);color:var(--gold-2)">MDT TAXI — لوحة تحكم الإدارة</strong>
-        <div style="font-size:12px;color:var(--muted)">الأستاذ: محمد الطويل • الورديات: 05:00 صباحاً / 05:00 مساءً</div>
+      <div class="brand">
+        <svg class="logo-svg" viewBox="0 0 120 120" aria-label="شعار MDT GROUP">
+          <defs>
+            <linearGradient id="mdtGoldAdmin" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#f7e08a" />
+              <stop offset="50%" stop-color="#d4af37" />
+              <stop offset="100%" stop-color="#967217" />
+            </linearGradient>
+            <radialGradient id="mdtNavyAdmin" cx="50%" cy="35%" r="65%">
+              <stop offset="0%" stop-color="#1d3c4e" />
+              <stop offset="100%" stop-color="#091924" />
+            </radialGradient>
+          </defs>
+          <circle cx="60" cy="60" r="56" fill="url(#mdtGoldAdmin)" />
+          <circle cx="60" cy="60" r="50" fill="url(#mdtNavyAdmin)" stroke="#f0d06b" stroke-width="2" />
+          <text x="60" y="64" text-anchor="middle" fill="url(#mdtGoldAdmin)" font-size="34" font-weight="800" letter-spacing="1">MDT</text>
+          <text x="60" y="87" text-anchor="middle" fill="#f0d06b" font-size="13" font-weight="700" letter-spacing="2">GROUP</text>
+        </svg>
+        <div>
+          <strong style="font-size:clamp(17px,2.2vw,21px);color:var(--gold-2)">MDT GROUP — لوحة تحكم الإدارة</strong>
+          <div style="font-size:12px;color:var(--muted)">الأستاذ: محمد الطويل • الورديات: 05:00 صباحاً / 05:00 مساءً</div>
+        </div>
       </div>
       <div class="top-controls">
         <label class="rate-label">
@@ -367,7 +404,7 @@
       <button class="tab" data-t="advances" onclick="switchTab('advances')">السلف والمبالغ <span id="advCount"></span></button>
       <button class="tab" data-t="deductions" onclick="switchTab('deductions')">الخصومات <span id="dedCount"></span></button>
       <button class="tab" data-t="chat" onclick="switchTab('chat')">الدردشة</button>
-      <button class="tab" data-t="audit" onclick="switchTab('audit')">سجل التدقيق <span id="auditCount"></span></button>
+      <button class="tab" data-t="drivers" onclick="switchTab('drivers')">سائقين <span id="driversCount"></span></button>
     </div>
 
     <div id="tab-cars" class="card">
@@ -510,34 +547,12 @@
       </div>
     </div>
 
-    <div id="tab-audit" class="card hidden">
+    <div id="tab-drivers" class="card hidden">
       <div class="section-head">
-        <h3 style="margin:0;color:var(--gold-2)">سجل التدقيق الإداري (Audit Log)</h3>
-        <div class="toolbar">
-          <button id="auditDriversBtn" class="btn-gold" onclick="toggleAuditDriversView()">السائقين</button>
-          <select id="auditFilter" class="audit-filter" onchange="renderAuditLogs()">
-            <option value="all">كل الإجراءات</option>
-            <option value="manual_hours">إضافة ساعات يدوية</option>
-            <option value="advance_edit">تعديل سلفة / خصم</option>
-            <option value="driver_transfer">نقل سائق</option>
-            <option value="force_end_shift">إنهاء وردية قسراً</option>
-          </select>
-        </div>
+        <h3 style="margin:0;color:var(--gold-2)">سائقين</h3>
+        <div id="driversWeekLabel" style="font-size:12px;color:var(--gold-2)"></div>
       </div>
-
-      <div id="auditDriversPanel" class="hidden" style="display:grid;gap:10px">
-        <div style="font-size:12px;color:var(--gold-2)" id="auditDriversWeekLabel"></div>
-        <div id="auditDriversCards" class="drivers-cards-grid"></div>
-      </div>
-
-      <div id="auditLogsTableWrap" class="table-wrap">
-        <table class="responsive-cards">
-          <thead>
-            <tr><th>الوقت</th><th>الإجراء</th><th>السائق</th><th>السيارة</th><th>التفاصيل</th><th>المسؤول</th></tr>
-          </thead>
-          <tbody id="auditTable"></tbody>
-        </table>
-      </div>
+      <div id="driversCards" class="drivers-cards-grid"></div>
     </div>
   </div>
 
@@ -550,6 +565,43 @@
       <div class="photos">
         <div><small>عداد البداية</small><img id="modalStartImg" /></div>
         <div><small>عداد النهاية</small><img id="modalEndImg" /></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="editCarModal" class="modal hidden" onclick="if(event.target===this)closeEditCarModal()">
+    <div class="modal-box">
+      <div class="section-head">
+        <strong style="color:var(--gold-2)">تعديل السيارة والسائقين</strong>
+        <button class="btn-ghost" onclick="closeEditCarModal()">إغلاق</button>
+      </div>
+      <input type="hidden" id="editCarId" />
+      <label class="field">
+        اسم السيارة
+        <input id="editCarName" placeholder="اسم السيارة" />
+      </label>
+
+      <div class="edit-section">
+        <strong style="color:var(--gold-2);font-size:13px">السائق النهاري</strong>
+        <div class="grid-2">
+          <label class="field">الاسم<input id="editDayName" placeholder="اسم السائق النهاري" /></label>
+          <label class="field">الهاتف<input id="editDayPhone" placeholder="هاتف السائق النهاري" /></label>
+          <label class="field">أجر الساعة<input id="editDayRate" type="number" placeholder="أجر الساعة" /></label>
+        </div>
+      </div>
+
+      <div class="edit-section">
+        <strong style="color:var(--gold-2);font-size:13px">السائق الليلي</strong>
+        <div class="grid-2">
+          <label class="field">الاسم<input id="editNightName" placeholder="اسم السائق الليلي" /></label>
+          <label class="field">الهاتف<input id="editNightPhone" placeholder="هاتف السائق الليلي" /></label>
+          <label class="field">أجر الساعة<input id="editNightRate" type="number" placeholder="أجر الساعة" /></label>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn-gold" onclick="saveCarEdit()">حفظ التعديلات</button>
+        <button class="btn-ghost" onclick="closeEditCarModal()">إلغاء</button>
       </div>
     </div>
   </div>
@@ -577,27 +629,10 @@
 
     let state = {
       cars: {}, shifts: {}, activeShifts: {}, advances: {}, deductions: {},
-      deferDeductions: {}, chat: {}, adjustments: {}, archives: {}, auditLogs: {},
+      deferDeductions: {}, chat: {}, adjustments: {}, archives: {},
       settings: { defaultRate: 1000 }
     };
     let isCleaningPhotos = false;
-    let showAuditDrivers = false;
-
-    async function logAdminAudit({
-      action, actionLabel, targetType = "system", targetId = "",
-      driverName = "", carName = "", summary = "", before = null, after = null
-    }) {
-      try {
-        const ref = rootRef.child("auditLogs").push();
-        await ref.set({
-          id: ref.key, action, actionLabel, actor: ADMIN_ACTOR,
-          targetType, targetId, driverName, carName, summary,
-          before, after, createdAt: Date.now()
-        });
-      } catch (err) {
-        console.error("فشل حفظ سجل التدقيق:", err);
-      }
-    }
 
     function toLocalDateKey(d) {
       const y = d.getFullYear();
@@ -700,22 +735,9 @@
       return Math.round(sum);
     }
 
-    async function toggleDeferDeduction(weekKey, driverKey, driverName = "", carName = "") {
+    async function toggleDeferDeduction(weekKey, driverKey) {
       const nextVal = !isDeductionDeferred(weekKey, driverKey);
       await rootRef.child(`deferDeductions/${weekKey}/${driverKey}`).set(nextVal ? true : null);
-      await logAdminAudit({
-        action: "advance_edit",
-        actionLabel: nextVal ? "تأجيل خصم أسبوعي" : "إلغاء تأجيل خصم",
-        targetType: "deduction",
-        targetId: `${weekKey}_${driverKey}`,
-        driverName,
-        carName,
-        summary: nextVal
-          ? `تأجيل القسط الأسبوعي لأسبوع واحد في الأسبوع ${weekKey}`
-          : `إلغاء تأجيل القسط الأسبوعي في الأسبوع ${weekKey}`,
-        before: { deferred: !nextVal },
-        after: { deferred: nextVal }
-      });
     }
 
     async function cleanupOldWeekPhotos(manual = false) {
@@ -775,7 +797,7 @@
 
     function switchTab(name) {
       document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.t === name));
-      ["cars", "active", "finance", "advances", "deductions", "chat", "audit"].forEach(k => {
+      ["cars", "active", "finance", "advances", "deductions", "chat", "drivers"].forEach(k => {
         document.getElementById(`tab-${k}`).classList.toggle("hidden", k !== name);
       });
     }
@@ -793,16 +815,101 @@
       const nightPhone = document.getElementById("nightPhone").value.trim();
       if (!name) return alert("أدخل اسم السيارة");
       const id = rootRef.child("cars").push().key;
+      const defRate = state.settings?.defaultRate || 1000;
       await rootRef.child(`cars/${id}`).set({
         id, name,
-        dayDriver: { name: dayName, phone: dayPhone, rate: state.settings?.defaultRate || 1000 },
-        nightDriver: { name: nightName, phone: nightPhone, rate: state.settings?.defaultRate || 1000 }
+        dayDriver: { name: dayName, phone: dayPhone, rate: defRate },
+        nightDriver: { name: nightName, phone: nightPhone, rate: defRate }
       });
       ["carName", "dayName", "dayPhone", "nightName", "nightPhone"].forEach(i => document.getElementById(i).value = "");
     }
 
+    function openEditCarModal(carId) {
+      const car = state.cars?.[carId];
+      if (!car) return;
+      const defRate = state.settings?.defaultRate || 1000;
+      document.getElementById("editCarId").value = carId;
+      document.getElementById("editCarName").value = getCarLabel(car, carId);
+      document.getElementById("editDayName").value = car.dayDriver?.name || "";
+      document.getElementById("editDayPhone").value = car.dayDriver?.phone || "";
+      document.getElementById("editDayRate").value = car.dayDriver?.rate || defRate;
+      document.getElementById("editNightName").value = car.nightDriver?.name || "";
+      document.getElementById("editNightPhone").value = car.nightDriver?.phone || "";
+      document.getElementById("editNightRate").value = car.nightDriver?.rate || defRate;
+      document.getElementById("editCarModal").classList.remove("hidden");
+    }
+
+    function closeEditCarModal() {
+      document.getElementById("editCarModal").classList.add("hidden");
+    }
+
+    async function saveCarEdit() {
+      const carId = document.getElementById("editCarId").value;
+      const car = state.cars?.[carId];
+      if (!car) return;
+      const defRate = state.settings?.defaultRate || 1000;
+      const name = document.getElementById("editCarName").value.trim() || getCarLabel(car, carId);
+      const dayDriver = {
+        name: document.getElementById("editDayName").value.trim(),
+        phone: document.getElementById("editDayPhone").value.trim(),
+        rate: Number(document.getElementById("editDayRate").value) || defRate
+      };
+      const nightDriver = {
+        name: document.getElementById("editNightName").value.trim(),
+        phone: document.getElementById("editNightPhone").value.trim(),
+        rate: Number(document.getElementById("editNightRate").value) || defRate
+      };
+
+      const updates = {};
+      updates[`cars/${carId}/name`] = name;
+      updates[`cars/${carId}/dayDriver`] = dayDriver;
+      updates[`cars/${carId}/nightDriver`] = nightDriver;
+
+      const active = state.activeShifts?.[carId];
+      if (active) {
+        updates[`activeShifts/${carId}/carName`] = name;
+        if (active.shift === "day" && dayDriver.name) updates[`activeShifts/${carId}/driverName`] = dayDriver.name;
+        if (active.shift === "night" && nightDriver.name) updates[`activeShifts/${carId}/driverName`] = nightDriver.name;
+      }
+
+      await rootRef.update(updates);
+      closeEditCarModal();
+    }
+
+    async function editDriverInline(carId, shift) {
+      const car = state.cars?.[carId];
+      if (!car) return;
+      const slot = shift === "day" ? (car.dayDriver || {}) : (car.nightDriver || {});
+      const label = shift === "day" ? "النهاري" : "الليلي";
+      const defRate = state.settings?.defaultRate || 1000;
+
+      const nameInput = prompt(`تعديل اسم السائق ${label}:`, slot.name || "");
+      if (nameInput === null) return;
+      const phoneInput = prompt(`تعديل رقم هاتف السائق ${label}:`, slot.phone || "");
+      if (phoneInput === null) return;
+      const rateInput = prompt(`تعديل أجر الساعة للسائق ${label}:`, String(slot.rate || defRate));
+      if (rateInput === null) return;
+
+      const updatedSlot = {
+        name: nameInput.trim(),
+        phone: phoneInput.trim(),
+        rate: Number(rateInput) || defRate
+      };
+
+      const updates = {};
+      updates[`cars/${carId}/${shift}Driver`] = updatedSlot;
+      const active = state.activeShifts?.[carId];
+      if (active && active.shift === shift && updatedSlot.name) {
+        updates[`activeShifts/${carId}/driverName`] = updatedSlot.name;
+      }
+
+      await rootRef.update(updates);
+    }
+
     async function deleteCar(carId) {
-      if (!confirm("حذف السيارة بالكامل؟")) return;
+      const car = state.cars?.[carId];
+      const carLabel = getCarLabel(car, carId);
+      if (!confirm(`حذف السيارة (${carLabel}) بالكامل؟`)) return;
       await rootRef.child(`cars/${carId}`).remove();
     }
 
@@ -835,13 +942,6 @@
         hours: Number(hours.toFixed(2)), startPhoto: null, endPhoto: null,
         manualHours: true, endedBy: "admin"
       });
-
-      await logAdminAudit({
-        action: "manual_hours", actionLabel: "إضافة ساعات يدوية",
-        targetType: "shift", targetId: shiftId, driverName: slot.name, carName: carLabel,
-        summary: `إضافة ${hours} ساعة يدوية (${shift === "day" ? "نهاري" : "ليلي"})`,
-        before: null, after: { hours }
-      });
       alert(`تمت إضافة ${hours} ساعة للسائق ${slot.name}`);
     }
 
@@ -857,22 +957,11 @@
       const targetShift = confirm("نقل إلى الشفت النهاري؟ (إلغاء = ليلي)") ? "day" : "night";
       const fromCar = state.cars[fromCarId];
       const driverObj = shift === "day" ? fromCar.dayDriver : fromCar.nightDriver;
-      const fromLabel = getCarLabel(fromCar, fromCarId);
-      const toLabel = getCarLabel(toCar, toCarId);
 
       const updates = {};
       updates[`cars/${toCarId}/${targetShift}Driver`] = driverObj;
       updates[`cars/${fromCarId}/${shift}Driver`] = { name: "", phone: "", rate: state.settings?.defaultRate || 1000 };
       await rootRef.update(updates);
-
-      await logAdminAudit({
-        action: "driver_transfer", actionLabel: "نقل سائق",
-        targetType: "driver", targetId: `${fromCarId}_${shift}->${toCarId}_${targetShift}`,
-        driverName: driverObj?.name || "", carName: toLabel,
-        summary: `نقل من ${fromLabel} (${shift === "day" ? "نهاري" : "ليلي"}) إلى ${toLabel} (${targetShift === "day" ? "نهاري" : "ليلي"})`,
-        before: { carId: fromCarId, carName: fromLabel, shift },
-        after: { carId: toCarId, carName: toLabel, shift: targetShift }
-      });
     }
 
     function renderDriverCell(car, shift) {
@@ -883,6 +972,7 @@
         <div><strong>${slot?.name || "-"}</strong> <small style="color:var(--muted)">(${slot?.phone || ""})</small></div>
         <div class="actions">
           <input type="number" class="rate-cell-input" title="أجر الساعة (${label})" value="${rate}" onchange="setDriverRate('${car.id}','${shift}',this.value)" />
+          <button class="btn-ghost" onclick="editDriverInline('${car.id}','${shift}')">تعديل</button>
           <button class="btn-ok" onclick="addDriverHours('${car.id}','${shift}')">+ ساعات</button>
           <button class="btn-ghost" onclick="transferDriver('${car.id}','${shift}')">نقل</button>
           <button class="btn-err" onclick="removeDriver('${car.id}','${shift}')">حذف سائق</button>
@@ -895,7 +985,12 @@
         <td data-label="السيارة"><strong>${getCarLabel(c, c.id)}</strong></td>
         <td data-label="النهاري" class="td-stack">${renderDriverCell(c, "day")}</td>
         <td data-label="الليلي" class="td-stack">${renderDriverCell(c, "night")}</td>
-        <td data-label="إجراءات"><button class="btn-err" onclick="deleteCar('${c.id}')">حذف سيارة</button></td>
+        <td data-label="إجراءات" class="td-stack">
+          <div class="actions">
+            <button class="btn-gold" onclick="openEditCarModal('${c.id}')">تعديل</button>
+            <button class="btn-err" onclick="deleteCar('${c.id}')">حذف</button>
+          </div>
+        </td>
       </tr>`).join("");
       document.getElementById("carsTable").innerHTML = rows || `<tr><td colspan="4" class="td-empty">لا توجد سيارات</td></tr>`;
     }
@@ -921,14 +1016,6 @@
       };
       updates[`activeShifts/${carId}`] = null;
       await rootRef.update(updates);
-
-      await logAdminAudit({
-        action: "force_end_shift", actionLabel: "إنهاء وردية قسراً",
-        targetType: "shift", targetId: shiftId, driverName: active.driverName || "", carName: carLabel,
-        summary: `إنهاء وردية ${active.shift === "day" ? "نهاري" : "ليلي"} قسراً (${hours} ساعة)`,
-        before: { status: "active", startTime: active.startTime },
-        after: { status: "force_ended", endTime, hours }
-      });
     }
 
     function renderActive() {
@@ -1036,20 +1123,6 @@
         deductionsSum, deferredDeduction: deferred, net, settledAt: Date.now()
       };
       await rootRef.update(updates);
-
-      await logAdminAudit({
-        action: "advance_edit",
-        actionLabel: deferred ? "تقبيض مع تأجيل خصم" : "خصم أسبوعي عند التقبيض",
-        targetType: "deduction",
-        targetId: `${weekKey}_${driverKey}`,
-        driverName,
-        carName,
-        summary: deferred
-          ? `تم تأجيل القسط الأسبوعي لأسبوع واحد عند أرشفة الأسبوع ${weekKey}`
-          : `تطبيق خصم أسبوعي بقيمة ${deductionsSum.toLocaleString()} عند أرشفة الأسبوع ${weekKey}`,
-        before: null,
-        after: { deductionsSum, deferredDeduction: deferred, net }
-      });
     }
 
     function populateArchiveSelect(activeWeekKey) {
@@ -1157,7 +1230,7 @@
           <td data-label="خصم أسبوعي" class="td-stack">
             <div><strong>${deductionsSum.toLocaleString()}</strong> ${deferred ? `<span class="pill warn">مؤجّل</span>` : ""}</div>
             ${g.hasUnsettled && baseDeduction > 0 ? `<div class="actions">
-              <button class="btn-ghost" onclick="toggleDeferDeduction('${weekKey}','${g.driverKey}',${JSON.stringify(g.driverName)},${JSON.stringify(g.carName)})">${deferred ? "إلغاء التأجيل" : "تأجيل لأسبوع"}</button>
+              <button class="btn-ghost" onclick="toggleDeferDeduction('${weekKey}','${g.driverKey}')">${deferred ? "إلغاء التأجيل" : "تأجيل لأسبوع"}</button>
             </div>` : ""}
           </td>
           <td data-label="الصافي"><strong>${net.toLocaleString()}</strong></td>
@@ -1213,7 +1286,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `mdt-taxi-week-${weekKey}.csv`;
+      a.download = `mdt-group-week-${weekKey}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     }
@@ -1242,13 +1315,6 @@
         amount, note, status, weekKey: getWeekKey(now, { shift: "night" }), createdAt: now
       });
 
-      await logAdminAudit({
-        action: "advance_edit", actionLabel: "تعديل سلفة",
-        targetType: "advance", targetId: ref.key, driverName: driver?.name || driverKey, carName: driver?.carName || "",
-        summary: `إضافة سلفة جديدة بقيمة ${amount.toLocaleString()} (${status})`,
-        before: null, after: { amount, status, note }
-      });
-
       document.getElementById("advNewAmount").value = "";
       document.getElementById("advNewNote").value = "";
     }
@@ -1256,14 +1322,7 @@
     async function setAdvanceStatus(id, status) {
       const adv = state.advances?.[id];
       if (!adv) return;
-      const oldStatus = adv.status;
       await rootRef.child(`advances/${id}/status`).set(status);
-      await logAdminAudit({
-        action: "advance_edit", actionLabel: "تعديل سلفة",
-        targetType: "advance", targetId: id, driverName: adv.driverName || "",
-        summary: `تغيير حالة السلفة (${Number(adv.amount || 0).toLocaleString()}) من ${oldStatus} إلى ${status}`,
-        before: { status: oldStatus, amount: adv.amount }, after: { status, amount: adv.amount }
-      });
     }
 
     async function editAdvance(id) {
@@ -1276,24 +1335,12 @@
       const newNote = prompt("تعديل الملاحظة:", adv.note || "") ?? adv.note ?? "";
 
       await rootRef.child(`advances/${id}`).update({ amount: newAmount, note: newNote, updatedAt: Date.now() });
-      await logAdminAudit({
-        action: "advance_edit", actionLabel: "تعديل سلفة",
-        targetType: "advance", targetId: id, driverName: adv.driverName || "",
-        summary: `تعديل السلفة من ${Number(adv.amount || 0).toLocaleString()} إلى ${newAmount.toLocaleString()}`,
-        before: { amount: adv.amount, note: adv.note || "" }, after: { amount: newAmount, note: newNote }
-      });
     }
 
     async function deleteAdvance(id) {
       const adv = state.advances?.[id];
       if (!adv || !confirm("حذف السلفة؟")) return;
       await rootRef.child(`advances/${id}`).remove();
-      await logAdminAudit({
-        action: "advance_edit", actionLabel: "تعديل سلفة",
-        targetType: "advance", targetId: id, driverName: adv.driverName || "",
-        summary: `حذف سلفة بقيمة ${Number(adv.amount || 0).toLocaleString()}`,
-        before: { amount: adv.amount, status: adv.status }, after: null
-      });
     }
 
     function renderAdvances() {
@@ -1347,18 +1394,6 @@
         createdAt: now
       });
 
-      await logAdminAudit({
-        action: "advance_edit",
-        actionLabel: "إضافة خصم",
-        targetType: "deduction",
-        targetId: ref.key,
-        driverName: driver?.name || driverKey,
-        carName: driver?.carName || "",
-        summary: `إضافة خصم إجمالي ${totalAmount.toLocaleString()} بقسط أسبوعي ${weeklyAmount.toLocaleString()}`,
-        before: null,
-        after: { totalAmount, weeklyAmount, remainingAmount: totalAmount, note }
-      });
-
       document.getElementById("dedTotalAmount").value = "";
       document.getElementById("dedWeeklyAmount").value = "";
       document.getElementById("dedNote").value = "";
@@ -1373,32 +1408,12 @@
       if (!Number.isFinite(weeklyAmount) || weeklyAmount <= 0) return alert("قيمة غير صالحة");
 
       await rootRef.child(`deductions/${id}`).update({ weeklyAmount, updatedAt: Date.now() });
-      await logAdminAudit({
-        action: "advance_edit",
-        actionLabel: "تعديل خصم",
-        targetType: "deduction",
-        targetId: id,
-        driverName: d.driverName || "",
-        summary: `تعديل القسط الأسبوعي من ${Number(d.weeklyAmount || 0).toLocaleString()} إلى ${weeklyAmount.toLocaleString()}`,
-        before: { weeklyAmount: d.weeklyAmount },
-        after: { weeklyAmount }
-      });
     }
 
     async function deleteDeduction(id) {
       const d = state.deductions?.[id];
       if (!d || !confirm("حذف سجل الخصم؟")) return;
       await rootRef.child(`deductions/${id}`).remove();
-      await logAdminAudit({
-        action: "advance_edit",
-        actionLabel: "حذف خصم",
-        targetType: "deduction",
-        targetId: id,
-        driverName: d.driverName || "",
-        summary: `حذف خصم (المتبقي كان ${Number(d.remainingAmount ?? d.totalAmount ?? 0).toLocaleString()})`,
-        before: { totalAmount: d.totalAmount, remainingAmount: d.remainingAmount },
-        after: null
-      });
     }
 
     function renderDeductions() {
@@ -1448,18 +1463,9 @@
       `).join("") || `<div style="color:var(--muted)">لا توجد رسائل بعد</div>`;
     }
 
-    function toggleAuditDriversView() {
-      showAuditDrivers = !showAuditDrivers;
-      const panel = document.getElementById("auditDriversPanel");
-      const btn = document.getElementById("auditDriversBtn");
-      panel.classList.toggle("hidden", !showAuditDrivers);
-      btn.className = showAuditDrivers ? "btn-ok" : "btn-gold";
-      if (showAuditDrivers) renderAuditDriversCards();
-    }
-
-    function renderAuditDriversCards() {
+    function renderDriversCards() {
       const weekKey = getWeekKey(document.getElementById("weekSelect")?.value || new Date(), { shift: "night" });
-      document.getElementById("auditDriversWeekLabel").textContent = `ملخص الأسبوع: ${getWeekRangeText(weekKey)}`;
+      document.getElementById("driversWeekLabel").textContent = `ملخص الأسبوع: ${getWeekRangeText(weekKey)}`;
 
       const driversMap = getDriversMap();
       const summaryMap = new Map();
@@ -1493,7 +1499,10 @@
         if (!sh.settled) entry.hasUnsettled = true;
       });
 
-      const cards = [...summaryMap.values()].map(entry => {
+      const list = [...summaryMap.values()];
+      document.getElementById("driversCount").textContent = list.length ? `(${list.length})` : "";
+
+      const cards = list.map(entry => {
         const archived = state.archives?.[weekKey]?.[entry.driverKey];
         const [carId, shift] = entry.driverKey.split("_");
         const car = state.cars?.[carId] || {};
@@ -1542,31 +1551,8 @@
         `;
       });
 
-      document.getElementById("auditDriversCards").innerHTML =
+      document.getElementById("driversCards").innerHTML =
         cards.join("") || `<div style="color:var(--muted);font-size:13px">لا توجد بيانات سائقين لعرضها</div>`;
-    }
-
-    function renderAuditLogs() {
-      const filter = document.getElementById("auditFilter")?.value || "all";
-      const list = Object.values(state.auditLogs || {})
-        .filter(item => filter === "all" || item.action === filter)
-        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-      const totalCount = Object.keys(state.auditLogs || {}).length;
-      document.getElementById("auditCount").textContent = totalCount ? `(${totalCount})` : "";
-
-      document.getElementById("auditTable").innerHTML = list.slice(0, 100).map(item => `
-        <tr>
-          <td data-label="الوقت">${formatDateTime(item.createdAt)}</td>
-          <td data-label="الإجراء"><span class="pill">${item.actionLabel || item.action}</span></td>
-          <td data-label="السائق">${item.driverName || "—"}</td>
-          <td data-label="السيارة">${item.carName || "—"}</td>
-          <td data-label="التفاصيل">${item.summary || "—"}</td>
-          <td data-label="المسؤول">${item.actor || ADMIN_ACTOR}</td>
-        </tr>
-      `).join("") || `<tr><td colspan="6" class="td-empty">لا توجد سجلات تدقيق بعد</td></tr>`;
-
-      if (showAuditDrivers) renderAuditDriversCards();
     }
 
     monitorLatency();
@@ -1577,7 +1563,7 @@
         cars: val.cars || {}, shifts: val.shifts || {}, activeShifts: val.activeShifts || {},
         advances: val.advances || {}, deductions: val.deductions || {},
         deferDeductions: val.deferDeductions || {}, chat: val.chat || {},
-        adjustments: val.adjustments || {}, archives: val.archives || {}, auditLogs: val.auditLogs || {},
+        adjustments: val.adjustments || {}, archives: val.archives || {},
         settings: val.settings || { defaultRate: 1000 }
       };
       document.getElementById("defaultRateInput").value = state.settings?.defaultRate || 1000;
@@ -1588,7 +1574,7 @@
       renderAdvances();
       renderDeductions();
       renderChat();
-      renderAuditLogs();
+      renderDriversCards();
       cleanupOldWeekPhotos(false);
     });
   </script>
