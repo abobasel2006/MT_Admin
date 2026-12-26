@@ -236,7 +236,44 @@
     .week-date { width: auto; }
     .audit-filter { width: auto; min-width: 200px; }
 
-    /* شاشات متوسطة وصغيرة (جوال وأجهزة لوحية) */
+    /* بطاقات السائقين في سجل التدقيق */
+    .drivers-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .driver-summary-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+    .driver-summary-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding-bottom: 8px;
+    }
+    .driver-summary-rows {
+      display: grid;
+      gap: 7px;
+      font-size: 13px;
+    }
+    .driver-summary-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .driver-summary-row span { color: var(--muted); }
+    .driver-summary-row strong { color: var(--text); }
+    .driver-summary-row strong.gold { color: var(--gold-2); font-size: 15px; }
+    .driver-summary-row strong.warn { color: #fcd34d; }
+
     @media (max-width: 900px) {
       .chat-composer { grid-template-columns: 1fr; }
       .week-select, .week-date, .audit-filter, .rate-input {
@@ -317,6 +354,7 @@
       <button class="tab" data-t="active" onclick="switchTab('active')">السائقين في وردية <span id="activeAlertCount"></span></button>
       <button class="tab" data-t="finance" onclick="switchTab('finance')">الأرشيف المالي الأسبوعي</button>
       <button class="tab" data-t="advances" onclick="switchTab('advances')">السلف والمبالغ <span id="advCount"></span></button>
+      <button class="tab" data-t="deductions" onclick="switchTab('deductions')">الخصومات <span id="dedCount"></span></button>
       <button class="tab" data-t="chat" onclick="switchTab('chat')">الدردشة</button>
       <button class="tab" data-t="audit" onclick="switchTab('audit')">سجل التدقيق <span id="auditCount"></span></button>
     </div>
@@ -372,6 +410,7 @@
         <div class="summary-box"><small>إجمالي ساعات الأسبوع</small><strong id="sumHours">0.00</strong></div>
         <div class="summary-box"><small>إجمالي الأجور والمكافآت</small><strong id="sumGross">0</strong></div>
         <div class="summary-box"><small>إجمالي السلف المعتمدة</small><strong id="sumAdvances">0</strong></div>
+        <div class="summary-box"><small>إجمالي الخصومات الأسبوعية</small><strong id="sumDeductions">0</strong></div>
         <div class="summary-box"><small>إجمالي الصافي</small><strong id="sumNet">0</strong></div>
       </div>
 
@@ -380,7 +419,7 @@
           <thead>
             <tr>
               <th>السائق</th><th>السيارة</th><th>الساعات</th><th>أجر الساعة</th>
-              <th>تعديل/مكافأة</th><th>سلف معتمدة</th><th>الصافي</th><th>العدادات</th><th>الحالة / تقبيض</th>
+              <th>تعديل/مكافأة</th><th>سلف معتمدة</th><th>خصم أسبوعي</th><th>الصافي</th><th>العدادات</th><th>الحالة / تقبيض</th>
             </tr>
           </thead>
           <tbody id="financeTable"></tbody>
@@ -425,6 +464,31 @@
       </div>
     </div>
 
+    <div id="tab-deductions" class="card hidden">
+      <h3 style="margin:0">إضافة أو تحديد خصم أسبوعي للسائق</h3>
+      <div class="grid-4">
+        <select id="dedDriverSelect"></select>
+        <input id="dedTotalAmount" type="number" min="1" placeholder="إجمالي الخصم (المبلغ كاملاً)" />
+        <input id="dedWeeklyAmount" type="number" min="1" placeholder="قيمة الخصم الأسبوعي" />
+        <input id="dedNote" type="text" placeholder="سبب الخصم / ملاحظة (اختياري)" />
+      </div>
+      <div class="actions">
+        <button class="btn-gold" onclick="adminAddDeduction()">حفظ الخصم</button>
+      </div>
+
+      <h3 style="margin:8px 0 0">الخصومات النشطة والمكتملة</h3>
+      <div class="table-wrap">
+        <table class="responsive-cards">
+          <thead>
+            <tr>
+              <th>السائق</th><th>الإجمالي</th><th>الخصم الأسبوعي</th><th>المتبقي</th><th>ملاحظة</th><th>الحالة</th><th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="dedTable"></tbody>
+        </table>
+      </div>
+    </div>
+
     <div id="tab-chat" class="card hidden">
       <h3 style="margin:0">الدردشة مع السائقين</h3>
       <div id="adminChatList" style="display:grid;gap:8px;max-height:360px;overflow-y:auto"></div>
@@ -438,15 +502,24 @@
     <div id="tab-audit" class="card hidden">
       <div class="section-head">
         <h3 style="margin:0">سجل التدقيق الإداري (Audit Log)</h3>
-        <select id="auditFilter" class="audit-filter" onchange="renderAuditLogs()">
-          <option value="all">كل الإجراءات</option>
-          <option value="manual_hours">إضافة ساعات يدوية</option>
-          <option value="advance_edit">تعديل سلفة</option>
-          <option value="driver_transfer">نقل سائق</option>
-          <option value="force_end_shift">إنهاء وردية قسراً</option>
-        </select>
+        <div class="toolbar">
+          <button id="auditDriversBtn" class="btn-gold" onclick="toggleAuditDriversView()">السائقين</button>
+          <select id="auditFilter" class="audit-filter" onchange="renderAuditLogs()">
+            <option value="all">كل الإجراءات</option>
+            <option value="manual_hours">إضافة ساعات يدوية</option>
+            <option value="advance_edit">تعديل سلفة / خصم</option>
+            <option value="driver_transfer">نقل سائق</option>
+            <option value="force_end_shift">إنهاء وردية قسراً</option>
+          </select>
+        </div>
       </div>
-      <div class="table-wrap">
+
+      <div id="auditDriversPanel" class="hidden" style="display:grid;gap:10px">
+        <div style="font-size:12px;color:var(--gold-2)" id="auditDriversWeekLabel"></div>
+        <div id="auditDriversCards" class="drivers-cards-grid"></div>
+      </div>
+
+      <div id="auditLogsTableWrap" class="table-wrap">
         <table class="responsive-cards">
           <thead>
             <tr><th>الوقت</th><th>الإجراء</th><th>السائق</th><th>السيارة</th><th>التفاصيل</th><th>المسؤول</th></tr>
@@ -492,11 +565,12 @@
     const rootRef = db.ref(ROOT_PATH);
 
     let state = {
-      cars: {}, shifts: {}, activeShifts: {}, advances: {},
-      chat: {}, adjustments: {}, archives: {}, auditLogs: {},
+      cars: {}, shifts: {}, activeShifts: {}, advances: {}, deductions: {},
+      deferDeductions: {}, chat: {}, adjustments: {}, archives: {}, auditLogs: {},
       settings: { defaultRate: 1000 }
     };
     let isCleaningPhotos = false;
+    let showAuditDrivers = false;
 
     async function logAdminAudit({
       action, actionLabel, targetType = "system", targetId = "",
@@ -593,6 +667,46 @@
       return drivers;
     }
 
+    function isDeductionDeferred(weekKey, driverKey) {
+      return Boolean(state.deferDeductions?.[weekKey]?.[driverKey]);
+    }
+
+    function getDriverDeductionSum(driverKey, mode = "weekly", weekKey = null) {
+      if (mode === "weekly" && weekKey && isDeductionDeferred(weekKey, driverKey)) {
+        return 0;
+      }
+      let sum = 0;
+      Object.values(state.deductions || {}).forEach(d => {
+        if (d.driverKey !== driverKey || d.status !== "active") return;
+        const rem = Number(d.remainingAmount ?? d.totalAmount ?? 0);
+        if (rem <= 0) return;
+        if (mode === "weekly") {
+          sum += Math.min(Number(d.weeklyAmount || 0), rem);
+        } else {
+          sum += rem;
+        }
+      });
+      return Math.round(sum);
+    }
+
+    async function toggleDeferDeduction(weekKey, driverKey, driverName = "", carName = "") {
+      const nextVal = !isDeductionDeferred(weekKey, driverKey);
+      await rootRef.child(`deferDeductions/${weekKey}/${driverKey}`).set(nextVal ? true : null);
+      await logAdminAudit({
+        action: "advance_edit",
+        actionLabel: nextVal ? "تأجيل خصم أسبوعي" : "إلغاء تأجيل خصم",
+        targetType: "deduction",
+        targetId: `${weekKey}_${driverKey}`,
+        driverName,
+        carName,
+        summary: nextVal
+          ? `تأجيل القسط الأسبوعي لأسبوع واحد في الأسبوع ${weekKey}`
+          : `إلغاء تأجيل القسط الأسبوعي في الأسبوع ${weekKey}`,
+        before: { deferred: !nextVal },
+        after: { deferred: nextVal }
+      });
+    }
+
     async function cleanupOldWeekPhotos(manual = false) {
       if (isCleaningPhotos) return;
       const currentWeekKey = getWeekKey(Date.now(), { shift: "night" });
@@ -650,7 +764,7 @@
 
     function switchTab(name) {
       document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.t === name));
-      ["cars", "active", "finance", "advances", "chat", "audit"].forEach(k => {
+      ["cars", "active", "finance", "advances", "deductions", "chat", "audit"].forEach(k => {
         document.getElementById(`tab-${k}`).classList.toggle("hidden", k !== name);
       });
     }
@@ -863,7 +977,7 @@
     }
 
     async function settleWeek(weekKey, driverKey) {
-      if (!confirm("تأكيد تقبيض الراتب وأرشفة هذا الأسبوع للسائق؟")) return;
+      if (!confirm("تأكيد تقبيض الراتب، تطبيق أو تأجيل القسط الأسبوعي، وأرشفة هذا الأسبوع للسائق؟")) return;
       const shiftsInWeek = Object.entries(state.shifts || {}).filter(([, sh]) => getShiftWeekKey(sh) === weekKey && sh.driverKey === driverKey && !sh.settled);
       const totalHours = shiftsInWeek.reduce((acc, [, sh]) => acc + Number(sh.hours || 0), 0);
       const [carId, shift] = driverKey.split("_");
@@ -878,20 +992,53 @@
           advancesSum += Number(a.amount || 0);
         }
       });
-      const net = Math.round(totalHours * rate + bonus - advancesSum);
+
+      const deferred = isDeductionDeferred(weekKey, driverKey);
+      const deductionsSum = getDriverDeductionSum(driverKey, "weekly", weekKey);
+      const net = Math.round(totalHours * rate + bonus - advancesSum - deductionsSum);
 
       const updates = {};
       shiftsInWeek.forEach(([id]) => {
         updates[`shifts/${id}/settled`] = true;
         updates[`shifts/${id}/settledAt`] = Date.now();
       });
+
+      if (!deferred) {
+        Object.entries(state.deductions || {}).forEach(([did, d]) => {
+          if (d.driverKey !== driverKey || d.status !== "active") return;
+          const rem = Number(d.remainingAmount ?? d.totalAmount ?? 0);
+          if (rem <= 0) return;
+          const applied = Math.min(Number(d.weeklyAmount || 0), rem);
+          const nextRem = Math.max(0, rem - applied);
+          updates[`deductions/${did}/remainingAmount`] = nextRem;
+          updates[`deductions/${did}/status`] = nextRem === 0 ? "completed" : "active";
+          updates[`deductions/${did}/lastAppliedWeek`] = weekKey;
+        });
+      }
+
+      const driverName = shiftsInWeek[0]?.[1]?.driverName || slot?.name || driverKey;
+      const carName = getCarLabel(car, shiftsInWeek[0]?.[1]?.carName || carId);
+
       updates[`archives/${weekKey}/${driverKey}`] = {
-        weekKey, driverKey,
-        driverName: shiftsInWeek[0]?.[1]?.driverName || slot?.name || driverKey,
-        carName: getCarLabel(car, shiftsInWeek[0]?.[1]?.carName || carId),
-        hours: Number(totalHours.toFixed(2)), rate, bonus, advancesSum, net, settledAt: Date.now()
+        weekKey, driverKey, driverName, carName,
+        hours: Number(totalHours.toFixed(2)), rate, bonus, advancesSum,
+        deductionsSum, deferredDeduction: deferred, net, settledAt: Date.now()
       };
       await rootRef.update(updates);
+
+      await logAdminAudit({
+        action: "advance_edit",
+        actionLabel: deferred ? "تقبيض مع تأجيل خصم" : "خصم أسبوعي عند التقبيض",
+        targetType: "deduction",
+        targetId: `${weekKey}_${driverKey}`,
+        driverName,
+        carName,
+        summary: deferred
+          ? `تم تأجيل القسط الأسبوعي لأسبوع واحد عند أرشفة الأسبوع ${weekKey}`
+          : `تطبيق خصم أسبوعي بقيمة ${deductionsSum.toLocaleString()} عند أرشفة الأسبوع ${weekKey}`,
+        before: null,
+        after: { deductionsSum, deferredDeduction: deferred, net }
+      });
     }
 
     function populateArchiveSelect(activeWeekKey) {
@@ -943,7 +1090,7 @@
         if (sh.endPhoto) groups[sh.driverKey].endPhoto = sh.endPhoto;
       });
 
-      let sumHours = 0, sumGross = 0, sumAdvances = 0, sumNet = 0;
+      let sumHours = 0, sumGross = 0, sumAdvances = 0, sumDeductions = 0, sumNet = 0;
 
       const rows = Object.values(groups).map(g => {
         const archived = state.archives?.[weekKey]?.[g.driverKey];
@@ -959,11 +1106,22 @@
             advancesSum += Number(a.amount || 0);
           }
         });
-        const net = (!g.hasUnsettled && archived) ? Number(archived.net) : Math.round(g.hours * rate + bonus - advancesSum);
+
+        const deferred = (!g.hasUnsettled && archived)
+          ? Boolean(archived.deferredDeduction)
+          : isDeductionDeferred(weekKey, g.driverKey);
+        const deductionsSum = (!g.hasUnsettled && archived)
+          ? Number(archived.deductionsSum || 0)
+          : getDriverDeductionSum(g.driverKey, "weekly", weekKey);
+        const baseDeduction = getDriverDeductionSum(g.driverKey, "weekly", null);
+        const net = (!g.hasUnsettled && archived)
+          ? Number(archived.net)
+          : Math.round(g.hours * rate + bonus - advancesSum - deductionsSum);
 
         sumHours += g.hours;
         sumGross += Math.round(g.hours * rate + bonus);
         sumAdvances += advancesSum;
+        sumDeductions += deductionsSum;
         sumNet += net;
 
         const statusBtn = g.hasUnsettled
@@ -985,16 +1143,23 @@
             </div>` : ""}
           </td>
           <td data-label="سلف معتمدة">${advancesSum.toLocaleString()}</td>
+          <td data-label="خصم أسبوعي" class="td-stack">
+            <div><strong>${deductionsSum.toLocaleString()}</strong> ${deferred ? `<span class="pill warn">مؤجّل</span>` : ""}</div>
+            ${g.hasUnsettled && baseDeduction > 0 ? `<div class="actions">
+              <button class="btn-ghost" onclick="toggleDeferDeduction('${weekKey}','${g.driverKey}',${JSON.stringify(g.driverName)},${JSON.stringify(g.carName)})">${deferred ? "إلغاء التأجيل" : "تأجيل لأسبوع"}</button>
+            </div>` : ""}
+          </td>
           <td data-label="الصافي"><strong>${net.toLocaleString()}</strong></td>
           <td data-label="العدادات">${hasPhotos ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(g.driverName)},${JSON.stringify(g.startPhoto||"")},${JSON.stringify(g.endPhoto||"")})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
           <td data-label="الحالة">${statusBtn}</td>
         </tr>`;
       }).join("");
 
-      document.getElementById("financeTable").innerHTML = rows || `<tr><td colspan="9" class="td-empty">لا توجد ورديات مسجلة في هذا الأسبوع</td></tr>`;
+      document.getElementById("financeTable").innerHTML = rows || `<tr><td colspan="10" class="td-empty">لا توجد ورديات مسجلة في هذا الأسبوع</td></tr>`;
       document.getElementById("sumHours").textContent = sumHours.toFixed(2);
       document.getElementById("sumGross").textContent = sumGross.toLocaleString();
       document.getElementById("sumAdvances").textContent = sumAdvances.toLocaleString();
+      document.getElementById("sumDeductions").textContent = sumDeductions.toLocaleString();
       document.getElementById("sumNet").textContent = sumNet.toLocaleString();
 
       const sortedShifts = [...weekShifts].sort((a, b) => (b.startTime || 0) - (a.startTime || 0));
@@ -1019,14 +1184,16 @@
 
     function exportWeekCSV() {
       const weekKey = getWeekKey(document.getElementById("weekSelect").value || new Date());
-      const rows = [["السائق", "السيارة", "الساعات", "أجر الساعة", "مكافأة", "سلف معتمدة", "الصافي"]];
+      const rows = [["السائق", "السيارة", "الساعات", "أجر الساعة", "مكافأة", "سلف معتمدة", "خصم أسبوعي", "الصافي"]];
       document.querySelectorAll("#financeTable tr").forEach(tr => {
         const tds = [...tr.querySelectorAll("td")];
-        if (tds.length >= 7) {
+        if (tds.length >= 8) {
           const bonus = tds[4].querySelector("input")?.value ?? tds[4].textContent.trim();
+          const dedText = tds[6].querySelector("strong")?.textContent.trim() ?? tds[6].textContent.trim();
           rows.push([
             tds[0].textContent.trim(), tds[1].textContent.trim(), tds[2].textContent.trim(),
-            tds[3].textContent.trim(), bonus, tds[5].textContent.trim(), tds[6].textContent.trim()
+            tds[3].textContent.trim(), bonus, tds[5].textContent.trim(),
+            dedText, tds[7].textContent.trim()
           ]);
         }
       });
@@ -1043,10 +1210,10 @@
     function populateDriverSelects() {
       const drivers = [...getDriversMap().values()];
       const options = drivers.map(d => `<option value="${d.key}">${d.name} — ${d.carName}</option>`).join("");
-      const advSel = document.getElementById("advDriverSelect");
-      const chatSel = document.getElementById("chatDriverSelect");
-      if (advSel) advSel.innerHTML = options || `<option value="">لا يوجد سائقون</option>`;
-      if (chatSel) chatSel.innerHTML = options || `<option value="">لا يوجد سائقون</option>`;
+      ["advDriverSelect", "dedDriverSelect", "chatDriverSelect"].forEach(id => {
+        const sel = document.getElementById(id);
+        if (sel) sel.innerHTML = options || `<option value="">لا يوجد سائقون</option>`;
+      });
     }
 
     async function adminAddAdvance() {
@@ -1143,6 +1310,111 @@
       }).join("") || `<tr><td colspan="5" class="td-empty">لا توجد سلف مسجلة</td></tr>`;
     }
 
+    async function adminAddDeduction() {
+      const driverKey = document.getElementById("dedDriverSelect").value;
+      const totalAmount = Number(document.getElementById("dedTotalAmount").value);
+      const weeklyAmount = Number(document.getElementById("dedWeeklyAmount").value);
+      const note = document.getElementById("dedNote").value.trim();
+      const driver = getDriversMap().get(driverKey);
+
+      if (!driverKey) return alert("اختر سائقاً");
+      if (!Number.isFinite(totalAmount) || totalAmount <= 0) return alert("أدخل إجمالي الخصم بشكل صحيح");
+      if (!Number.isFinite(weeklyAmount) || weeklyAmount <= 0) return alert("أدخل قيمة الخصم الأسبوعي بشكل صحيح");
+
+      const now = Date.now();
+      const ref = rootRef.child("deductions").push();
+      await ref.set({
+        id: ref.key,
+        driverKey,
+        driverName: driver?.name || driverKey,
+        carName: driver?.carName || "",
+        totalAmount,
+        weeklyAmount,
+        remainingAmount: totalAmount,
+        note,
+        status: "active",
+        createdAt: now
+      });
+
+      await logAdminAudit({
+        action: "advance_edit",
+        actionLabel: "إضافة خصم",
+        targetType: "deduction",
+        targetId: ref.key,
+        driverName: driver?.name || driverKey,
+        carName: driver?.carName || "",
+        summary: `إضافة خصم إجمالي ${totalAmount.toLocaleString()} بقسط أسبوعي ${weeklyAmount.toLocaleString()}`,
+        before: null,
+        after: { totalAmount, weeklyAmount, remainingAmount: totalAmount, note }
+      });
+
+      document.getElementById("dedTotalAmount").value = "";
+      document.getElementById("dedWeeklyAmount").value = "";
+      document.getElementById("dedNote").value = "";
+    }
+
+    async function editDeductionWeekly(id) {
+      const d = state.deductions?.[id];
+      if (!d) return;
+      const input = prompt("تعديل قيمة الخصم الأسبوعي:", String(d.weeklyAmount || 0));
+      if (input === null) return;
+      const weeklyAmount = Number(input);
+      if (!Number.isFinite(weeklyAmount) || weeklyAmount <= 0) return alert("قيمة غير صالحة");
+
+      await rootRef.child(`deductions/${id}`).update({ weeklyAmount, updatedAt: Date.now() });
+      await logAdminAudit({
+        action: "advance_edit",
+        actionLabel: "تعديل خصم",
+        targetType: "deduction",
+        targetId: id,
+        driverName: d.driverName || "",
+        summary: `تعديل القسط الأسبوعي من ${Number(d.weeklyAmount || 0).toLocaleString()} إلى ${weeklyAmount.toLocaleString()}`,
+        before: { weeklyAmount: d.weeklyAmount },
+        after: { weeklyAmount }
+      });
+    }
+
+    async function deleteDeduction(id) {
+      const d = state.deductions?.[id];
+      if (!d || !confirm("حذف سجل الخصم؟")) return;
+      await rootRef.child(`deductions/${id}`).remove();
+      await logAdminAudit({
+        action: "advance_edit",
+        actionLabel: "حذف خصم",
+        targetType: "deduction",
+        targetId: id,
+        driverName: d.driverName || "",
+        summary: `حذف خصم (المتبقي كان ${Number(d.remainingAmount ?? d.totalAmount ?? 0).toLocaleString()})`,
+        before: { totalAmount: d.totalAmount, remainingAmount: d.remainingAmount },
+        after: null
+      });
+    }
+
+    function renderDeductions() {
+      const list = Object.values(state.deductions || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const activeCount = list.filter(d => d.status === "active" && Number(d.remainingAmount ?? d.totalAmount ?? 0) > 0).length;
+      document.getElementById("dedCount").textContent = activeCount ? `(${activeCount})` : "";
+
+      document.getElementById("dedTable").innerHTML = list.map(d => {
+        const rem = Math.max(0, Number(d.remainingAmount ?? d.totalAmount ?? 0));
+        const isDone = rem <= 0 || d.status === "completed";
+        return `<tr>
+          <td data-label="السائق">${d.driverName || d.driverKey}</td>
+          <td data-label="الإجمالي">${Number(d.totalAmount || 0).toLocaleString()}</td>
+          <td data-label="الخصم الأسبوعي">${Number(d.weeklyAmount || 0).toLocaleString()}</td>
+          <td data-label="المتبقي"><strong>${rem.toLocaleString()}</strong></td>
+          <td data-label="ملاحظة">${d.note || "—"}</td>
+          <td data-label="الحالة"><span class="pill ${isDone ? "done" : "warn"}">${isDone ? "مكتمل" : "نشط"}</span></td>
+          <td data-label="إجراءات" class="td-stack">
+            <div class="actions">
+              <button class="btn-ghost" onclick="editDeductionWeekly('${d.id}')">تعديل الأسبوعي</button>
+              <button class="btn-err" onclick="deleteDeduction('${d.id}')">حذف</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="7" class="td-empty">لا توجد خصومات مسجلة</td></tr>`;
+    }
+
     async function sendAdminChat() {
       const driverKey = document.getElementById("chatDriverSelect").value;
       const text = document.getElementById("adminChatInput").value.trim();
@@ -1165,6 +1437,106 @@
       `).join("") || `<div style="color:var(--muted)">لا توجد رسائل بعد</div>`;
     }
 
+    function toggleAuditDriversView() {
+      showAuditDrivers = !showAuditDrivers;
+      const panel = document.getElementById("auditDriversPanel");
+      const btn = document.getElementById("auditDriversBtn");
+      panel.classList.toggle("hidden", !showAuditDrivers);
+      btn.className = showAuditDrivers ? "btn-ok" : "btn-gold";
+      if (showAuditDrivers) renderAuditDriversCards();
+    }
+
+    function renderAuditDriversCards() {
+      const weekKey = getWeekKey(document.getElementById("weekSelect")?.value || new Date(), { shift: "night" });
+      document.getElementById("auditDriversWeekLabel").textContent = `ملخص الأسبوع: ${getWeekRangeText(weekKey)}`;
+
+      const driversMap = getDriversMap();
+      const summaryMap = new Map();
+
+      driversMap.forEach((d, key) => {
+        summaryMap.set(key, {
+          driverKey: key,
+          driverName: d.name,
+          carName: d.carName,
+          hours: 0,
+          hasUnsettled: false,
+          rate: null
+        });
+      });
+
+      Object.values(state.shifts || {}).forEach(sh => {
+        if (getShiftWeekKey(sh) !== weekKey) return;
+        const key = sh.driverKey;
+        if (!key) return;
+        const carLabel = getCarLabel(state.cars?.[sh.carId], sh.carName || sh.plate || sh.carId);
+        if (!summaryMap.has(key)) {
+          summaryMap.set(key, {
+            driverKey: key,
+            driverName: sh.driverName || key,
+            carName: carLabel,
+            hours: 0,
+            hasUnsettled: false,
+            rate: null
+          });
+        }
+        const entry = summaryMap.get(key);
+        entry.hours += Number(sh.hours || 0);
+        if (!sh.settled) entry.hasUnsettled = true;
+      });
+
+      const cards = [...summaryMap.values()].map(entry => {
+        const archived = state.archives?.[weekKey]?.[entry.driverKey];
+        const [carId, shift] = entry.driverKey.split("_");
+        const car = state.cars?.[carId] || {};
+        const slot = shift === "day" ? car.dayDriver : car.nightDriver;
+        const rate = archived ? Number(archived.rate) : Number(slot?.rate || state.settings?.defaultRate || 1000);
+        const bonus = archived ? Number(archived.bonus || 0) : Number(state.adjustments?.[weekKey]?.[entry.driverKey]?.bonus || 0);
+
+        let advancesSum = 0;
+        Object.values(state.advances || {}).forEach(a => {
+          const aw = a.weekKey || getWeekKey(a.createdAt || Date.now());
+          if (a.driverKey === entry.driverKey && aw === weekKey && a.status === "approved") {
+            advancesSum += Number(a.amount || 0);
+          }
+        });
+
+        const deferred = (!entry.hasUnsettled && archived)
+          ? Boolean(archived.deferredDeduction)
+          : isDeductionDeferred(weekKey, entry.driverKey);
+        const weeklyDeduction = (!entry.hasUnsettled && archived)
+          ? Number(archived.deductionsSum || 0)
+          : getDriverDeductionSum(entry.driverKey, "weekly", weekKey);
+
+        const salaryBeforeDeduction = Math.round(entry.hours * rate + bonus - advancesSum);
+        const salaryAfterDeduction = (!entry.hasUnsettled && archived)
+          ? Number(archived.net)
+          : Math.round(salaryBeforeDeduction - weeklyDeduction);
+
+        const remainingDeduction = getDriverDeductionSum(entry.driverKey, "remaining");
+
+        return `
+          <div class="driver-summary-card">
+            <div class="driver-summary-head">
+              <div>
+                <strong>${entry.driverName}</strong>
+                <div style="font-size:12px;color:var(--muted)">${entry.carName} • ${shift === "day" ? "نهاري" : "ليلي"}</div>
+              </div>
+              <span class="pill ${entry.hasUnsettled ? "warn" : (archived ? "done" : "")}">${entry.hasUnsettled ? "غير مقبوض" : (archived ? "مؤرشف" : "بدون ورديات")}</span>
+            </div>
+            <div class="driver-summary-rows">
+              <div class="driver-summary-row"><span>عدد الساعات الإجمالية في الأسبوع</span><strong>${entry.hours.toFixed(2)} س</strong></div>
+              <div class="driver-summary-row"><span>الراتب الأسبوعي قبل الخصم</span><strong>${salaryBeforeDeduction.toLocaleString()}</strong></div>
+              <div class="driver-summary-row"><span>الراتب بعد الخصم ${deferred ? "(مؤجّل)" : ""}</span><strong class="gold">${salaryAfterDeduction.toLocaleString()}</strong></div>
+              <div class="driver-summary-row"><span>المتبقي من الخصم</span><strong class="${remainingDeduction > 0 ? "warn" : ""}">${remainingDeduction.toLocaleString()}</strong></div>
+            </div>
+          </div>
+        `;
+      });
+
+      document.getElementById("auditDriversCards").innerHTML =
+        cards.join("") || `<div style="color:var(--muted);font-size:13px">لا توجد بيانات سائقين لعرضها</div>`;
+    }
+
     function renderAuditLogs() {
       const filter = document.getElementById("auditFilter")?.value || "all";
       const list = Object.values(state.auditLogs || {})
@@ -1184,6 +1556,8 @@
           <td data-label="المسؤول">${item.actor || ADMIN_ACTOR}</td>
         </tr>
       `).join("") || `<tr><td colspan="6" class="td-empty">لا توجد سجلات تدقيق بعد</td></tr>`;
+
+      if (showAuditDrivers) renderAuditDriversCards();
     }
 
     monitorLatency();
@@ -1192,8 +1566,9 @@
       const val = snap.val() || {};
       state = {
         cars: val.cars || {}, shifts: val.shifts || {}, activeShifts: val.activeShifts || {},
-        advances: val.advances || {}, chat: val.chat || {}, adjustments: val.adjustments || {},
-        archives: val.archives || {}, auditLogs: val.auditLogs || {},
+        advances: val.advances || {}, deductions: val.deductions || {},
+        deferDeductions: val.deferDeductions || {}, chat: val.chat || {},
+        adjustments: val.adjustments || {}, archives: val.archives || {}, auditLogs: val.auditLogs || {},
         settings: val.settings || { defaultRate: 1000 }
       };
       document.getElementById("defaultRateInput").value = state.settings?.defaultRate || 1000;
@@ -1202,6 +1577,7 @@
       renderActive();
       renderFinance();
       renderAdvances();
+      renderDeductions();
       renderChat();
       renderAuditLogs();
       cleanupOldWeekPhotos(false);
