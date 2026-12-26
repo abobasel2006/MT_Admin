@@ -11,22 +11,22 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <style>
     :root {
-      --bg: #070d19;
-      --card: #0f1b33;
-      --card-2: #162647;
-      --gold: #f5b700;
-      --gold-2: #ffd447;
-      --text: #f3f6fc;
-      --muted: #9fb0cc;
+      --bg: #0c0b09;
+      --card: #1a1814;
+      --card-2: #24211b;
+      --gold: #d4af37;
+      --gold-2: #f0d06b;
+      --text: #f6f3ea;
+      --muted: #b8ae99;
       --ok: #16a34a;
-      --err: #dc2626;
-      --warn: #d97706;
-      --border: rgba(255,255,255,0.1);
+      --err: #c93b3b;
+      --warn: #d4881e;
+      --border: rgba(212,175,55,0.22);
     }
     * { box-sizing: border-box; font-family: 'Tajawal', sans-serif; }
     body {
       margin: 0;
-      background: var(--bg);
+      background: radial-gradient(circle at top, #1b1710 0%, var(--bg) 55%);
       color: var(--text);
       padding: clamp(10px, 2vw, 20px);
     }
@@ -46,6 +46,7 @@
       justify-content: space-between;
       align-items: center;
       gap: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
     }
     .top-controls {
       display: flex;
@@ -67,10 +68,15 @@
       font-size: 12px;
       font-weight: 700;
       background: rgba(22,163,74,0.16);
-      color: #6ee7b7;
+      color: #7ee8a2;
+      border: 1px solid rgba(22,163,74,0.35);
       white-space: nowrap;
     }
-    .badge.off { background: rgba(220,38,38,0.16); color: #fca5a5; }
+    .badge.off {
+      background: rgba(201,59,59,0.18);
+      color: #f39a9a;
+      border-color: rgba(201,59,59,0.4);
+    }
     .pill {
       display: inline-block;
       padding: 4px 10px;
@@ -79,11 +85,12 @@
       font-weight: 700;
       background: var(--card-2);
       color: var(--gold-2);
+      border: 1px solid rgba(212,175,55,0.25);
       white-space: nowrap;
     }
-    .pill.done { background: rgba(22,163,74,0.2); color: #86efac; }
-    .pill.warn { background: rgba(217,119,6,0.22); color: #fcd34d; }
-    .pill.err { background: rgba(220,38,38,0.22); color: #fca5a5; }
+    .pill.done { background: rgba(22,163,74,0.2); color: #86efac; border-color: rgba(22,163,74,0.35); }
+    .pill.warn { background: rgba(212,136,30,0.22); color: #f7cf79; border-color: rgba(212,136,30,0.38); }
+    .pill.err { background: rgba(201,59,59,0.24); color: #f5a3a3; border-color: rgba(201,59,59,0.4); }
     .tabs {
       display: flex;
       flex-wrap: nowrap;
@@ -106,8 +113,8 @@
       white-space: nowrap;
     }
     .tab.active {
-      background: var(--gold);
-      color: #091120;
+      background: linear-gradient(135deg, var(--gold-2), var(--gold));
+      color: #12100c;
       border-color: transparent;
     }
     .card {
@@ -117,6 +124,7 @@
       padding: clamp(12px, 2vw, 18px);
       display: grid;
       gap: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
     }
     .section-head {
       display: flex;
@@ -137,13 +145,17 @@
       gap: 10px;
     }
     input, select {
-      background: #091224;
+      background: #110f0c;
       color: var(--text);
-      border: 1px solid var(--border);
+      border: 1px solid rgba(212,175,55,0.24);
       border-radius: 10px;
       padding: 10px 12px;
       width: 100%;
       font-size: 14px;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--gold);
     }
     button {
       border: 0;
@@ -153,27 +165,27 @@
       cursor: pointer;
       font-size: 13px;
     }
-    .btn-gold { background: var(--gold); color: #091120; }
+    .btn-gold { background: linear-gradient(135deg, var(--gold-2), var(--gold)); color: #12100c; }
     .btn-ok { background: var(--ok); color: #fff; }
     .btn-err { background: var(--err); color: #fff; }
-    .btn-warn { background: var(--warn); color: #fff; }
-    .btn-ghost { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-warn { background: var(--warn); color: #141009; }
+    .btn-ghost { background: var(--card-2); color: var(--gold-2); border: 1px solid var(--border); }
     .table-wrap { width: 100%; overflow-x: auto; border-radius: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td {
       padding: 10px;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid rgba(212,175,55,0.14);
       text-align: right;
       vertical-align: middle;
     }
     th { color: var(--muted); font-weight: 700; }
-    tr.row-warn { background: rgba(217,119,6,0.10); }
-    tr.row-err { background: rgba(220,38,38,0.14); }
+    tr.row-warn { background: rgba(212,136,30,0.12); }
+    tr.row-err { background: rgba(201,59,59,0.16); }
     .hidden { display: none !important; }
     .modal {
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.78);
+      background: rgba(0,0,0,0.84);
       display: grid;
       place-items: center;
       padding: 14px;
@@ -201,7 +213,7 @@
       width: 100%;
       max-height: 55vh;
       object-fit: contain;
-      background: #091224;
+      background: #110f0c;
       border-radius: 12px;
       border: 1px solid var(--border);
     }
@@ -236,7 +248,6 @@
     .week-date { width: auto; }
     .audit-filter { width: auto; min-width: 200px; }
 
-    /* بطاقات السائقين في سجل التدقيق */
     .drivers-cards-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -255,7 +266,7 @@
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      border-bottom: 1px solid rgba(255,255,255,0.08);
+      border-bottom: 1px solid rgba(212,175,55,0.16);
       padding-bottom: 8px;
     }
     .driver-summary-rows {
@@ -272,7 +283,7 @@
     .driver-summary-row span { color: var(--muted); }
     .driver-summary-row strong { color: var(--text); }
     .driver-summary-row strong.gold { color: var(--gold-2); font-size: 15px; }
-    .driver-summary-row strong.warn { color: #fcd34d; }
+    .driver-summary-row strong.warn { color: #f7cf79; }
 
     @media (max-width: 900px) {
       .chat-composer { grid-template-columns: 1fr; }
@@ -304,7 +315,7 @@
       }
       table.responsive-cards td {
         border: 0;
-        border-bottom: 1px dashed rgba(255,255,255,0.08);
+        border-bottom: 1px dashed rgba(212,175,55,0.16);
         padding: 7px 0;
         display: flex;
         flex-wrap: wrap;
@@ -337,7 +348,7 @@
   <div class="wrap">
     <div class="top">
       <div>
-        <strong style="font-size:clamp(17px,2.2vw,21px)">MDT TAXI — لوحة تحكم الإدارة</strong>
+        <strong style="font-size:clamp(17px,2.2vw,21px);color:var(--gold-2)">MDT TAXI — لوحة تحكم الإدارة</strong>
         <div style="font-size:12px;color:var(--muted)">الأستاذ: محمد الطويل • الورديات: 05:00 صباحاً / 05:00 مساءً</div>
       </div>
       <div class="top-controls">
@@ -360,7 +371,7 @@
     </div>
 
     <div id="tab-cars" class="card">
-      <h3 style="margin:0">إضافة سيارة جديدة</h3>
+      <h3 style="margin:0;color:var(--gold-2)">إضافة سيارة جديدة</h3>
       <div class="grid-4">
         <input id="carName" placeholder="اسم السيارة (مثال: كورولا 1)" />
         <input id="dayName" placeholder="سائق نهاري" />
@@ -381,7 +392,7 @@
 
     <div id="tab-active" class="card hidden">
       <div class="section-head">
-        <h3 style="margin:0">الورديات النشطة لحظياً</h3>
+        <h3 style="margin:0;color:var(--gold-2)">الورديات النشطة لحظياً</h3>
         <div id="activeOverdueBanner" style="font-size:12px;color:var(--muted)">تنبيه تلقائي للورديات التي تتجاوز 13 ساعة</div>
       </div>
       <div class="table-wrap">
@@ -395,7 +406,7 @@
     <div id="tab-finance" class="card hidden">
       <div class="section-head">
         <div>
-          <h3 style="margin:0">الأرشيف المالي الأسبوعي (سبت – جمعة)</h3>
+          <h3 style="margin:0;color:var(--gold-2)">الأرشيف المالي الأسبوعي (سبت – جمعة)</h3>
           <div id="weekRangeLabel" style="font-size:12px;color:var(--gold-2);margin-top:2px"></div>
         </div>
         <div class="toolbar">
@@ -426,7 +437,7 @@
         </table>
       </div>
 
-      <h3 style="margin:10px 0 0">سجل الورديات التفصيلي (وقت البدء والانتهاء)</h3>
+      <h3 style="margin:10px 0 0;color:var(--gold-2)">سجل الورديات التفصيلي (وقت البدء والانتهاء)</h3>
       <div class="table-wrap">
         <table class="responsive-cards">
           <thead>
@@ -441,7 +452,7 @@
     </div>
 
     <div id="tab-advances" class="card hidden">
-      <h3 style="margin:0">إضافة سلفة جديدة للسائق</h3>
+      <h3 style="margin:0;color:var(--gold-2)">إضافة سلفة جديدة للسائق</h3>
       <div class="grid-4">
         <select id="advDriverSelect"></select>
         <input id="advNewAmount" type="number" placeholder="قيمة السلفة" />
@@ -455,7 +466,7 @@
         <button class="btn-gold" onclick="adminAddAdvance()">إضافة سلفة</button>
       </div>
 
-      <h3 style="margin:8px 0 0">سجل السلف والطلبات</h3>
+      <h3 style="margin:8px 0 0;color:var(--gold-2)">سجل السلف والطلبات</h3>
       <div class="table-wrap">
         <table class="responsive-cards">
           <thead><tr><th>السائق</th><th>المبلغ</th><th>ملاحظة</th><th>الحالة</th><th>إجراءات</th></tr></thead>
@@ -465,7 +476,7 @@
     </div>
 
     <div id="tab-deductions" class="card hidden">
-      <h3 style="margin:0">إضافة أو تحديد خصم أسبوعي للسائق</h3>
+      <h3 style="margin:0;color:var(--gold-2)">إضافة أو تحديد خصم أسبوعي للسائق</h3>
       <div class="grid-4">
         <select id="dedDriverSelect"></select>
         <input id="dedTotalAmount" type="number" min="1" placeholder="إجمالي الخصم (المبلغ كاملاً)" />
@@ -476,7 +487,7 @@
         <button class="btn-gold" onclick="adminAddDeduction()">حفظ الخصم</button>
       </div>
 
-      <h3 style="margin:8px 0 0">الخصومات النشطة والمكتملة</h3>
+      <h3 style="margin:8px 0 0;color:var(--gold-2)">الخصومات النشطة والمكتملة</h3>
       <div class="table-wrap">
         <table class="responsive-cards">
           <thead>
@@ -490,7 +501,7 @@
     </div>
 
     <div id="tab-chat" class="card hidden">
-      <h3 style="margin:0">الدردشة مع السائقين</h3>
+      <h3 style="margin:0;color:var(--gold-2)">الدردشة مع السائقين</h3>
       <div id="adminChatList" style="display:grid;gap:8px;max-height:360px;overflow-y:auto"></div>
       <div class="chat-composer">
         <select id="chatDriverSelect"></select>
@@ -501,7 +512,7 @@
 
     <div id="tab-audit" class="card hidden">
       <div class="section-head">
-        <h3 style="margin:0">سجل التدقيق الإداري (Audit Log)</h3>
+        <h3 style="margin:0;color:var(--gold-2)">سجل التدقيق الإداري (Audit Log)</h3>
         <div class="toolbar">
           <button id="auditDriversBtn" class="btn-gold" onclick="toggleAuditDriversView()">السائقين</button>
           <select id="auditFilter" class="audit-filter" onchange="renderAuditLogs()">
@@ -1459,8 +1470,7 @@
           driverName: d.name,
           carName: d.carName,
           hours: 0,
-          hasUnsettled: false,
-          rate: null
+          hasUnsettled: false
         });
       });
 
@@ -1475,8 +1485,7 @@
             driverName: sh.driverName || key,
             carName: carLabel,
             hours: 0,
-            hasUnsettled: false,
-            rate: null
+            hasUnsettled: false
           });
         }
         const entry = summaryMap.get(key);
