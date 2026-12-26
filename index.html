@@ -265,6 +265,8 @@
     let isCleaningPhotos = false, renderScheduled = false, lastDriverSelectSig = "", lastArchiveSelectSig = "", statusTimer = null;
 
     function normalizePhone(p) { return String(p || "").replace(/\D+/g, ""); }
+    function normalizeDriverName(name) { return String(name || "").trim().replace(/\s+/g, " ").toLowerCase(); }
+
     function ensureDriverId(slot, fallbackSeed = "") {
       if (slot?.driverId) return String(slot.driverId);
       const digits = normalizePhone(slot?.phone);
@@ -279,7 +281,41 @@
       return found ? `${found.carId}_${found.shift}` : driverId;
     }
 
+    function findCurrentDriverIdForShift(rec) {
+      if (!rec) return "";
+      const drivers = getDriversMap();
+
+      if (rec.driverId && drivers.has(String(rec.driverId))) {
+        return String(rec.driverId);
+      }
+
+      if (rec.carId && rec.shift) {
+        const car = state.cars?.[rec.carId];
+        const slot = rec.shift === "day" ? car?.dayDriver : car?.nightDriver;
+        if (slot?.name) {
+          return ensureDriverId(slot, `${rec.carId}_${rec.shift}`);
+        }
+      }
+
+      if (rec.driverKey) {
+        for (const [id, d] of drivers.entries()) {
+          if (`${d.carId}_${d.shift}` === String(rec.driverKey)) return id;
+        }
+      }
+
+      const targetName = normalizeDriverName(rec.driverName);
+      if (targetName) {
+        for (const [id, d] of drivers.entries()) {
+          if (normalizeDriverName(d.name) === targetName) return id;
+        }
+      }
+
+      return rec.driverId ? String(rec.driverId) : String(rec.driverKey || "");
+    }
+
     function resolveRecordDriverId(rec, fallbackKey = "") {
+      const mapped = findCurrentDriverIdForShift(rec);
+      if (mapped) return mapped;
       if (rec?.driverId) return String(rec.driverId);
       const key = rec?.driverKey || fallbackKey;
       const drivers = getDriversMap();
@@ -291,7 +327,9 @@
 
     function matchesDriverId(rec, driverId, fallbackKey = "") {
       if (!rec) return false;
-      if (rec.driverId) return String(rec.driverId) === driverId;
+      if (rec.driverId && String(rec.driverId) === driverId) return true;
+      const resolved = resolveRecordDriverId(rec, fallbackKey);
+      if (resolved && resolved === driverId) return true;
       return String(rec.driverKey || fallbackKey || "") === getLegacyKeyFromDriverId(driverId);
     }
 
@@ -345,15 +383,17 @@
 
     function getDriversMap() {
       const drivers = new Map();
-      Object.values(state.cars || {}).forEach(c => {
-        const label = getCarLabel(c, c.id);
+      Object.entries(state.cars || {}).forEach(([carKey, c]) => {
+        if (!c) return;
+        const carId = c.id || carKey;
+        const label = getCarLabel(c, carId);
         if (c.dayDriver?.name) {
-          const driverId = ensureDriverId(c.dayDriver, `${c.id}_day`);
-          drivers.set(driverId, { driverId, name: c.dayDriver.name, carId: c.id, shift: "day", carName: label, rate: c.dayDriver.rate });
+          const driverId = ensureDriverId(c.dayDriver, `${carId}_day`);
+          drivers.set(driverId, { driverId, name: c.dayDriver.name, carId, shift: "day", carName: label, rate: c.dayDriver.rate });
         }
         if (c.nightDriver?.name) {
-          const driverId = ensureDriverId(c.nightDriver, `${c.id}_night`);
-          drivers.set(driverId, { driverId, name: c.nightDriver.name, carId: c.id, shift: "night", carName: label, rate: c.nightDriver.rate });
+          const driverId = ensureDriverId(c.nightDriver, `${carId}_night`);
+          drivers.set(driverId, { driverId, name: c.nightDriver.name, carId, shift: "night", carName: label, rate: c.nightDriver.rate });
         }
       });
       return drivers;
@@ -601,7 +641,12 @@
     }
 
     function renderCars() {
-      const rows = Object.values(state.cars || {}).map(c => `<tr><td data-label="السيارة"><strong>${getCarLabel(c, c.id)}</strong></td><td data-label="النهاري" class="td-stack">${renderDriverCell(c, "day")}</td><td data-label="الليلي" class="td-stack">${renderDriverCell(c, "night")}</td><td data-label="إجراءات" class="td-stack"><div class="actions"><button class="btn-gold" onclick="openEditCarModal('${c.id}')">تعديل</button><button class="btn-err" onclick="deleteCar('${c.id}')">حذف</button></div></td></tr>`).join("");
+      const rows = Object.entries(state.cars || {}).map(([carKey, c]) => {
+        if (!c) return "";
+        const carId = c.id || carKey;
+        const carObj = { ...c, id: carId };
+        return `<tr><td data-label="السيارة"><strong>${getCarLabel(carObj, carId)}</strong></td><td data-label="النهاري" class="td-stack">${renderDriverCell(carObj, "day")}</td><td data-label="الليلي" class="td-stack">${renderDriverCell(carObj, "night")}</td><td data-label="إجراءات" class="td-stack"><div class="actions"><button class="btn-gold" onclick="openEditCarModal('${carId}')">تعديل</button><button class="btn-err" onclick="deleteCar('${carId}')">حذف</button></div></td></tr>`;
+      }).join("");
       document.getElementById("carsTable").innerHTML = rows || `<tr><td colspan="4" class="td-empty">لا توجد سيارات</td></tr>`;
     }
 
