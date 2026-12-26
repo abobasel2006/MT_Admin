@@ -6,7 +6,7 @@
   <title>MDT GROUP — لوحة تحكم الإدارة</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet" />
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <style>
@@ -448,7 +448,7 @@
         </div>
         <div class="toolbar">
           <select id="weekArchiveSelect" class="week-select" onchange="onSelectArchiveWeek()"></select>
-          <input id="weekSelect" class="week-date" type="date" onchange="renderFinance()" />
+          <input id="weekSelect" class="week-date" type="date" onchange="onWeekDateChange()" />
           <button class="btn-ghost" onclick="exportWeekCSV()">تصدير CSV</button>
           <button class="btn-warn" onclick="cleanupOldWeekPhotos(true)">تنظيف صور الأسابيع السابقة</button>
         </div>
@@ -632,7 +632,31 @@
       deferDeductions: {}, chat: {}, adjustments: {}, archives: {},
       settings: { defaultRate: 1000 }
     };
+
+    let activeTabName = "cars";
+    let currentWeekKey = "";
+    let shiftsQueryRef = null;
+    let shiftsQueryCb = null;
     let isCleaningPhotos = false;
+    let renderScheduled = false;
+    let lastDriverSelectSig = "";
+    let lastArchiveSelectSig = "";
+
+    function scheduleRender() {
+      if (renderScheduled) return;
+      renderScheduled = true;
+      requestAnimationFrame(() => {
+        renderScheduled = false;
+        renderCars();
+        renderActive();
+        renderFinance();
+        renderAdvances();
+        renderDeductions();
+        if (activeTabName === "chat") renderChat();
+        if (activeTabName === "drivers") renderDriversCards();
+        updateBadges();
+      });
+    }
 
     function toLocalDateKey(d) {
       const y = d.getFullYear();
@@ -665,9 +689,7 @@
       if (typeof value === "number" || value instanceof Date) {
         const isNight = options.shift === "night";
         const isSaturdayEarly = d.getDay() === 6 && (d.getHours() < 5 || (d.getHours() === 5 && d.getMinutes() < 30));
-        if (isNight && isSaturdayEarly) {
-          d.setDate(d.getDate() - 1);
-        }
+        if (isNight && isSaturdayEarly) d.setDate(d.getDate() - 1);
       }
       return d;
     }
@@ -718,19 +740,13 @@
     }
 
     function getDriverDeductionSum(driverKey, mode = "weekly", weekKey = null) {
-      if (mode === "weekly" && weekKey && isDeductionDeferred(weekKey, driverKey)) {
-        return 0;
-      }
+      if (mode === "weekly" && weekKey && isDeductionDeferred(weekKey, driverKey)) return 0;
       let sum = 0;
       Object.values(state.deductions || {}).forEach(d => {
         if (d.driverKey !== driverKey || d.status !== "active") return;
         const rem = Number(d.remainingAmount ?? d.totalAmount ?? 0);
         if (rem <= 0) return;
-        if (mode === "weekly") {
-          sum += Math.min(Number(d.weeklyAmount || 0), rem);
-        } else {
-          sum += rem;
-        }
+        sum += mode === "weekly" ? Math.min(Number(d.weeklyAmount || 0), rem) : rem;
       });
       return Math.round(sum);
     }
@@ -746,7 +762,9 @@
       const updates = {};
       let cleanedCount = 0;
 
-      Object.entries(state.shifts || {}).forEach(([id, sh]) => {
+      const snap = await rootRef.child("shifts").once("value");
+      const shiftsVal = snap.val() || {};
+      Object.entries(shiftsVal).forEach(([id, sh]) => {
         const wk = getShiftWeekKey(sh);
         if (wk < currentWeekKey && (sh.startPhoto != null || sh.endPhoto != null)) {
           updates[`shifts/${id}/startPhoto`] = null;
@@ -778,28 +796,122 @@
       }
     }
 
-    function monitorLatency() {
+    function monitorConnection() {
       const badge = document.getElementById("latencyBadge");
       db.ref(".info/connected").on("value", (snap) => {
         if (!snap.val()) {
           badge.textContent = "غير متصل";
           badge.className = "badge off";
-          return;
-        }
-        const t0 = performance.now();
-        rootRef.child("settings/defaultRate").once("value").then(() => {
-          const ms = Math.max(1, Math.round(performance.now() - t0));
-          badge.textContent = `متصل • ${ms}ms`;
+        } else {
+          badge.textContent = "متصل لحظياً";
           badge.className = "badge";
-        });
+        }
       });
     }
 
     function switchTab(name) {
+      activeTabName = name;
       document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.t === name));
       ["cars", "active", "finance", "advances", "deductions", "chat", "drivers"].forEach(k => {
         document.getElementById(`tab-${k}`).classList.toggle("hidden", k !== name);
       });
+      if (name === "chat") renderChat();
+      if (name === "drivers") renderDriversCards();
+    }
+
+    function subscribeShiftsForWeek(weekKey) {
+      if (shiftsQueryRef && shiftsQueryCb) {
+        shiftsQueryRef.off("value", shiftsQueryCb);
+      }
+      currentWeekKey = weekKey;
+      const q = rootRef.child("shifts").orderByChild("weekKey").equalTo(weekKey);
+      const cb = (snap) => {
+        state.shifts = snap.val() || {};
+        scheduleRender();
+      };
+      q.on("value", cb, () => {
+        // Fallback إذا لم يكن الفهرس مفعلاً في قواعد Firebase
+        const fallback = rootRef.child("shifts");
+        const fcb = (snap) => {
+          const all = snap.val() || {};
+          const filtered = {};
+          Object.entries(all).forEach(([id, sh]) => {
+            if (getShiftWeekKey(sh) === weekKey) filtered[id] = sh;
+          });
+          state.shifts = filtered;
+          scheduleRender();
+        };
+        fallback.on("value", fcb);
+        shiftsQueryRef = fallback;
+        shiftsQueryCb = fcb;
+      });
+      shiftsQueryRef = q;
+      shiftsQueryCb = cb;
+    }
+
+    function initSubscriptions() {
+      const initialWeek = getWeekKey(Date.now(), { shift: "night" });
+      document.getElementById("weekSelect").value = initialWeek;
+      subscribeShiftsForWeek(initialWeek);
+
+      rootRef.child("settings/defaultRate").on("value", (snap) => {
+        const rate = Number(snap.val()) || 1000;
+        state.settings.defaultRate = rate;
+        document.getElementById("defaultRateInput").value = rate;
+        scheduleRender();
+      });
+
+      rootRef.child("cars").on("value", (snap) => {
+        state.cars = snap.val() || {};
+        populateDriverSelects();
+        scheduleRender();
+      });
+
+      rootRef.child("activeShifts").on("value", (snap) => {
+        state.activeShifts = snap.val() || {};
+        scheduleRender();
+      });
+
+      rootRef.child("advances").on("value", (snap) => {
+        state.advances = snap.val() || {};
+        scheduleRender();
+      });
+
+      rootRef.child("deductions").on("value", (snap) => {
+        state.deductions = snap.val() || {};
+        scheduleRender();
+      });
+
+      rootRef.child("deferDeductions").on("value", (snap) => {
+        state.deferDeductions = snap.val() || {};
+        scheduleRender();
+      });
+
+      rootRef.child("adjustments").on("value", (snap) => {
+        state.adjustments = snap.val() || {};
+        scheduleRender();
+      });
+
+      rootRef.child("archives").on("value", (snap) => {
+        state.archives = snap.val() || {};
+        scheduleRender();
+      });
+
+      rootRef.child("chat").limitToLast(60).on("value", (snap) => {
+        state.chat = snap.val() || {};
+        if (activeTabName === "chat") renderChat();
+      });
+    }
+
+    function updateBadges() {
+      const pendingAdv = Object.values(state.advances || {}).filter(a => a.status === "pending").length;
+      document.getElementById("advCount").textContent = pendingAdv ? `(${pendingAdv})` : "";
+
+      const activeDed = Object.values(state.deductions || {}).filter(d => d.status === "active" && Number(d.remainingAmount ?? d.totalAmount ?? 0) > 0).length;
+      document.getElementById("dedCount").textContent = activeDed ? `(${activeDed})` : "";
+
+      const driversCount = getDriversMap().size;
+      document.getElementById("driversCount").textContent = driversCount ? `(${driversCount})` : "";
     }
 
     async function saveDefaultRate() {
@@ -902,7 +1014,6 @@
       if (active && active.shift === shift && updatedSlot.name) {
         updates[`activeShifts/${carId}/driverName`] = updatedSlot.name;
       }
-
       await rootRef.update(updates);
     }
 
@@ -953,7 +1064,7 @@
       if (!input) return;
       const targetEntry = entries.find(([id, c]) => id === input.trim() || getCarLabel(c, id) === input.trim());
       if (!targetEntry) return alert("لم يتم العثور على السيارة الهدف");
-      const [toCarId, toCar] = targetEntry;
+      const [toCarId] = targetEntry;
       const targetShift = confirm("نقل إلى الشفت النهاري؟ (إلغاء = ليلي)") ? "day" : "night";
       const fromCar = state.cars[fromCarId];
       const driverObj = shift === "day" ? fromCar.dayDriver : fromCar.nightDriver;
@@ -1056,11 +1167,13 @@
         : `تنبيه تلقائي للورديات التي تتجاوز ${OVERDUE_WARN_HOURS} ساعة`;
     }
 
-    function openPhotos(driverName, startImg, endImg) {
-      if (!startImg && !endImg) return alert("تم حذف صور هذا الأسبوع تلقائياً أو لم تُرفع صور.");
+    async function openPhotos(shiftId, driverName) {
+      const snap = await rootRef.child(`shifts/${shiftId}`).once("value");
+      const sh = snap.val() || {};
+      if (!sh.startPhoto && !sh.endPhoto) return alert("تم حذف صور هذا الأسبوع أو لم تُرفع صور.");
       document.getElementById("modalTitle").textContent = `صور العدادات — ${driverName}`;
-      document.getElementById("modalStartImg").src = startImg || "";
-      document.getElementById("modalEndImg").src = endImg || "";
+      document.getElementById("modalStartImg").src = sh.startPhoto || "";
+      document.getElementById("modalEndImg").src = sh.endPhoto || "";
       document.getElementById("photoModal").classList.remove("hidden");
     }
     function closeModal() { document.getElementById("photoModal").classList.add("hidden"); }
@@ -1086,9 +1199,7 @@
       let advancesSum = 0;
       Object.values(state.advances || {}).forEach(a => {
         const aw = a.weekKey || getWeekKey(a.createdAt || Date.now());
-        if (a.driverKey === driverKey && aw === weekKey && a.status === "approved") {
-          advancesSum += Number(a.amount || 0);
-        }
+        if (a.driverKey === driverKey && aw === weekKey && a.status === "approved") advancesSum += Number(a.amount || 0);
       });
 
       const deferred = isDeductionDeferred(weekKey, driverKey);
@@ -1128,10 +1239,12 @@
     function populateArchiveSelect(activeWeekKey) {
       const currentWeek = getWeekKey(Date.now(), { shift: "night" });
       const weekKeys = new Set([currentWeek, activeWeekKey]);
-      Object.values(state.shifts || {}).forEach(sh => weekKeys.add(getShiftWeekKey(sh)));
       Object.keys(state.archives || {}).forEach(k => weekKeys.add(k));
-
       const sorted = [...weekKeys].filter(Boolean).sort((a, b) => b.localeCompare(a));
+      const sig = `${activeWeekKey}|${sorted.join(",")}`;
+      if (sig === lastArchiveSelectSig) return;
+      lastArchiveSelectSig = sig;
+
       const sel = document.getElementById("weekArchiveSelect");
       sel.innerHTML = sorted.map(wk => {
         const hasArchive = Boolean(state.archives?.[wk] && Object.keys(state.archives[wk]).length);
@@ -1145,33 +1258,34 @@
       const wk = document.getElementById("weekArchiveSelect").value;
       if (!wk) return;
       document.getElementById("weekSelect").value = wk;
-      renderFinance();
+      subscribeShiftsForWeek(wk);
+    }
+
+    function onWeekDateChange() {
+      const wk = getWeekKey(document.getElementById("weekSelect").value || new Date());
+      document.getElementById("weekSelect").value = wk;
+      if (wk !== currentWeekKey) subscribeShiftsForWeek(wk);
+      else renderFinance();
     }
 
     function renderFinance() {
-      const weekInput = document.getElementById("weekSelect");
-      if (!weekInput.value) weekInput.value = getWeekKey(Date.now(), { shift: "night" });
-      const weekKey = getWeekKey(weekInput.value);
-      weekInput.value = weekKey;
-
+      const weekKey = currentWeekKey || getWeekKey(Date.now(), { shift: "night" });
       populateArchiveSelect(weekKey);
       document.getElementById("weekRangeLabel").textContent = `الفترة: ${getWeekRangeText(weekKey)}`;
 
       const weekShifts = Object.values(state.shifts || {}).filter(sh => getShiftWeekKey(sh) === weekKey);
-
       const groups = {};
       weekShifts.forEach(sh => {
         const carLabel = getCarLabel(state.cars?.[sh.carId], sh.carName || sh.plate || sh.carId);
         if (!groups[sh.driverKey]) {
           groups[sh.driverKey] = {
             driverKey: sh.driverKey, driverName: sh.driverName, carName: carLabel,
-            hours: 0, hasUnsettled: false, startPhoto: sh.startPhoto, endPhoto: sh.endPhoto
+            hours: 0, hasUnsettled: false, photoShiftId: ""
           };
         }
         groups[sh.driverKey].hours += Number(sh.hours || 0);
         if (!sh.settled) groups[sh.driverKey].hasUnsettled = true;
-        if (sh.startPhoto) groups[sh.driverKey].startPhoto = sh.startPhoto;
-        if (sh.endPhoto) groups[sh.driverKey].endPhoto = sh.endPhoto;
+        if (sh.startPhoto || sh.endPhoto) groups[sh.driverKey].photoShiftId = sh.id;
       });
 
       let sumHours = 0, sumGross = 0, sumAdvances = 0, sumDeductions = 0, sumNet = 0;
@@ -1186,21 +1300,13 @@
         let advancesSum = 0;
         Object.values(state.advances || {}).forEach(a => {
           const aw = a.weekKey || getWeekKey(a.createdAt || Date.now());
-          if (a.driverKey === g.driverKey && aw === weekKey && a.status === "approved") {
-            advancesSum += Number(a.amount || 0);
-          }
+          if (a.driverKey === g.driverKey && aw === weekKey && a.status === "approved") advancesSum += Number(a.amount || 0);
         });
 
-        const deferred = (!g.hasUnsettled && archived)
-          ? Boolean(archived.deferredDeduction)
-          : isDeductionDeferred(weekKey, g.driverKey);
-        const deductionsSum = (!g.hasUnsettled && archived)
-          ? Number(archived.deductionsSum || 0)
-          : getDriverDeductionSum(g.driverKey, "weekly", weekKey);
+        const deferred = (!g.hasUnsettled && archived) ? Boolean(archived.deferredDeduction) : isDeductionDeferred(weekKey, g.driverKey);
+        const deductionsSum = (!g.hasUnsettled && archived) ? Number(archived.deductionsSum || 0) : getDriverDeductionSum(g.driverKey, "weekly", weekKey);
         const baseDeduction = getDriverDeductionSum(g.driverKey, "weekly", null);
-        const net = (!g.hasUnsettled && archived)
-          ? Number(archived.net)
-          : Math.round(g.hours * rate + bonus - advancesSum - deductionsSum);
+        const net = (!g.hasUnsettled && archived) ? Number(archived.net) : Math.round(g.hours * rate + bonus - advancesSum - deductionsSum);
 
         sumHours += g.hours;
         sumGross += Math.round(g.hours * rate + bonus);
@@ -1211,7 +1317,6 @@
         const statusBtn = g.hasUnsettled
           ? `<button class="btn-ok" onclick="settleWeek('${weekKey}','${g.driverKey}')">تقبيض وأرشفة</button>`
           : `<span class="pill done">مؤرشف / مقبوض</span>`;
-        const hasPhotos = Boolean(g.startPhoto || g.endPhoto);
 
         return `<tr>
           <td data-label="السائق">${g.driverName}</td>
@@ -1234,7 +1339,7 @@
             </div>` : ""}
           </td>
           <td data-label="الصافي"><strong>${net.toLocaleString()}</strong></td>
-          <td data-label="العدادات">${hasPhotos ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(g.driverName)},${JSON.stringify(g.startPhoto||"")},${JSON.stringify(g.endPhoto||"")})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
+          <td data-label="العدادات">${g.photoShiftId ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(g.photoShiftId)},${JSON.stringify(g.driverName)})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
           <td data-label="الحالة">${statusBtn}</td>
         </tr>`;
       }).join("");
@@ -1249,9 +1354,7 @@
       const sortedShifts = [...weekShifts].sort((a, b) => (b.startTime || 0) - (a.startTime || 0));
       document.getElementById("shiftsLogTable").innerHTML = sortedShifts.map(sh => {
         const carLabel = getCarLabel(state.cars?.[sh.carId], sh.carName || sh.plate || sh.carId);
-        const badge = sh.manualHours
-          ? `<span class="pill">يدوي</span>`
-          : (sh.settled ? `<span class="pill done">مؤرشف</span>` : `<span class="pill">مفتوح</span>`);
+        const badge = sh.manualHours ? `<span class="pill">يدوي</span>` : (sh.settled ? `<span class="pill done">مؤرشف</span>` : `<span class="pill">مفتوح</span>`);
         const hasPhotos = Boolean(sh.startPhoto || sh.endPhoto);
         return `<tr>
           <td data-label="السائق">${sh.driverName}</td>
@@ -1261,24 +1364,20 @@
           <td data-label="وقت الانتهاء">${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.endTime)}</td>
           <td data-label="الساعات">${Number(sh.hours || 0).toFixed(2)}</td>
           <td data-label="الحالة">${badge}</td>
-          <td data-label="العدادات">${hasPhotos ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(sh.driverName)},${JSON.stringify(sh.startPhoto||"")},${JSON.stringify(sh.endPhoto||"")})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
+          <td data-label="العدادات">${hasPhotos ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(sh.id)},${JSON.stringify(sh.driverName)})'>عرض</button>` : `<span style="color:var(--muted)">محذوفة</span>`}</td>
         </tr>`;
       }).join("") || `<tr><td colspan="8" class="td-empty">لا توجد ورديات</td></tr>`;
     }
 
     function exportWeekCSV() {
-      const weekKey = getWeekKey(document.getElementById("weekSelect").value || new Date());
+      const weekKey = currentWeekKey || getWeekKey(new Date());
       const rows = [["السائق", "السيارة", "الساعات", "أجر الساعة", "مكافأة", "سلف معتمدة", "خصم أسبوعي", "الصافي"]];
       document.querySelectorAll("#financeTable tr").forEach(tr => {
         const tds = [...tr.querySelectorAll("td")];
         if (tds.length >= 8) {
           const bonus = tds[4].querySelector("input")?.value ?? tds[4].textContent.trim();
           const dedText = tds[6].querySelector("strong")?.textContent.trim() ?? tds[6].textContent.trim();
-          rows.push([
-            tds[0].textContent.trim(), tds[1].textContent.trim(), tds[2].textContent.trim(),
-            tds[3].textContent.trim(), bonus, tds[5].textContent.trim(),
-            dedText, tds[7].textContent.trim()
-          ]);
+          rows.push([tds[0].textContent.trim(), tds[1].textContent.trim(), tds[2].textContent.trim(), tds[3].textContent.trim(), bonus, tds[5].textContent.trim(), dedText, tds[7].textContent.trim()]);
         }
       });
       const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -1293,6 +1392,9 @@
 
     function populateDriverSelects() {
       const drivers = [...getDriversMap().values()];
+      const sig = drivers.map(d => `${d.key}:${d.name}:${d.carName}`).join("|");
+      if (sig === lastDriverSelectSig) return;
+      lastDriverSelectSig = sig;
       const options = drivers.map(d => `<option value="${d.key}">${d.name} — ${d.carName}</option>`).join("");
       ["advDriverSelect", "dedDriverSelect", "chatDriverSelect"].forEach(id => {
         const sel = document.getElementById(id);
@@ -1307,21 +1409,15 @@
       const status = document.getElementById("advNewStatus").value;
       const driver = getDriversMap().get(driverKey);
       if (!driverKey || !Number.isFinite(amount) || amount <= 0) return alert("اختر سائقاً وأدخل مبلغاً صحيحاً");
-
       const now = Date.now();
       const ref = rootRef.child("advances").push();
-      await ref.set({
-        id: ref.key, driverKey, driverName: driver?.name || driverKey,
-        amount, note, status, weekKey: getWeekKey(now, { shift: "night" }), createdAt: now
-      });
-
+      await ref.set({ id: ref.key, driverKey, driverName: driver?.name || driverKey, amount, note, status, weekKey: getWeekKey(now, { shift: "night" }), createdAt: now });
       document.getElementById("advNewAmount").value = "";
       document.getElementById("advNewNote").value = "";
     }
 
     async function setAdvanceStatus(id, status) {
-      const adv = state.advances?.[id];
-      if (!adv) return;
+      if (!state.advances?.[id]) return;
       await rootRef.child(`advances/${id}/status`).set(status);
     }
 
@@ -1333,21 +1429,16 @@
       const newAmount = Number(newAmountInput);
       if (!Number.isFinite(newAmount) || newAmount <= 0) return alert("مبلغ غير صالح");
       const newNote = prompt("تعديل الملاحظة:", adv.note || "") ?? adv.note ?? "";
-
       await rootRef.child(`advances/${id}`).update({ amount: newAmount, note: newNote, updatedAt: Date.now() });
     }
 
     async function deleteAdvance(id) {
-      const adv = state.advances?.[id];
-      if (!adv || !confirm("حذف السلفة؟")) return;
+      if (!state.advances?.[id] || !confirm("حذف السلفة؟")) return;
       await rootRef.child(`advances/${id}`).remove();
     }
 
     function renderAdvances() {
       const list = Object.values(state.advances || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      const pendingCount = list.filter(a => a.status === "pending").length;
-      document.getElementById("advCount").textContent = pendingCount ? `(${pendingCount})` : "";
-
       document.getElementById("advTable").innerHTML = list.map(a => {
         const pillClass = a.status === "approved" ? "done" : (a.status === "rejected" ? "err" : "warn");
         const statusText = a.status === "approved" ? "موافق عليها" : (a.status === "rejected" ? "مرفوضة" : "قيد المراجعة");
@@ -1374,26 +1465,11 @@
       const weeklyAmount = Number(document.getElementById("dedWeeklyAmount").value);
       const note = document.getElementById("dedNote").value.trim();
       const driver = getDriversMap().get(driverKey);
-
-      if (!driverKey) return alert("اختر سائقاً");
-      if (!Number.isFinite(totalAmount) || totalAmount <= 0) return alert("أدخل إجمالي الخصم بشكل صحيح");
-      if (!Number.isFinite(weeklyAmount) || weeklyAmount <= 0) return alert("أدخل قيمة الخصم الأسبوعي بشكل صحيح");
-
-      const now = Date.now();
+      if (!driverKey || !Number.isFinite(totalAmount) || totalAmount <= 0 || !Number.isFinite(weeklyAmount) || weeklyAmount <= 0) {
+        return alert("أدخل بيانات الخصم بشكل صحيح");
+      }
       const ref = rootRef.child("deductions").push();
-      await ref.set({
-        id: ref.key,
-        driverKey,
-        driverName: driver?.name || driverKey,
-        carName: driver?.carName || "",
-        totalAmount,
-        weeklyAmount,
-        remainingAmount: totalAmount,
-        note,
-        status: "active",
-        createdAt: now
-      });
-
+      await ref.set({ id: ref.key, driverKey, driverName: driver?.name || driverKey, carName: driver?.carName || "", totalAmount, weeklyAmount, remainingAmount: totalAmount, note, status: "active", createdAt: Date.now() });
       document.getElementById("dedTotalAmount").value = "";
       document.getElementById("dedWeeklyAmount").value = "";
       document.getElementById("dedNote").value = "";
@@ -1406,21 +1482,16 @@
       if (input === null) return;
       const weeklyAmount = Number(input);
       if (!Number.isFinite(weeklyAmount) || weeklyAmount <= 0) return alert("قيمة غير صالحة");
-
       await rootRef.child(`deductions/${id}`).update({ weeklyAmount, updatedAt: Date.now() });
     }
 
     async function deleteDeduction(id) {
-      const d = state.deductions?.[id];
-      if (!d || !confirm("حذف سجل الخصم؟")) return;
+      if (!state.deductions?.[id] || !confirm("حذف سجل الخصم؟")) return;
       await rootRef.child(`deductions/${id}`).remove();
     }
 
     function renderDeductions() {
       const list = Object.values(state.deductions || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      const activeCount = list.filter(d => d.status === "active" && Number(d.remainingAmount ?? d.totalAmount ?? 0) > 0).length;
-      document.getElementById("dedCount").textContent = activeCount ? `(${activeCount})` : "";
-
       document.getElementById("dedTable").innerHTML = list.map(d => {
         const rem = Math.max(0, Number(d.remainingAmount ?? d.totalAmount ?? 0));
         const isDone = rem <= 0 || d.status === "completed";
@@ -1446,10 +1517,7 @@
       const text = document.getElementById("adminChatInput").value.trim();
       if (!driverKey || !text) return;
       const ref = rootRef.child("chat").push();
-      await ref.set({
-        id: ref.key, sender: "admin", senderName: ADMIN_ACTOR,
-        driverKey, text, createdAt: Date.now()
-      });
+      await ref.set({ id: ref.key, sender: "admin", senderName: ADMIN_ACTOR, driverKey, text, createdAt: Date.now() });
       document.getElementById("adminChatInput").value = "";
     }
 
@@ -1464,72 +1532,41 @@
     }
 
     function renderDriversCards() {
-      const weekKey = getWeekKey(document.getElementById("weekSelect")?.value || new Date(), { shift: "night" });
+      const weekKey = currentWeekKey || getWeekKey(Date.now(), { shift: "night" });
       document.getElementById("driversWeekLabel").textContent = `ملخص الأسبوع: ${getWeekRangeText(weekKey)}`;
 
       const driversMap = getDriversMap();
       const summaryMap = new Map();
-
-      driversMap.forEach((d, key) => {
-        summaryMap.set(key, {
-          driverKey: key,
-          driverName: d.name,
-          carName: d.carName,
-          hours: 0,
-          hasUnsettled: false
-        });
-      });
+      driversMap.forEach((d, key) => summaryMap.set(key, { driverKey: key, driverName: d.name, carName: d.carName, hours: 0, hasUnsettled: false }));
 
       Object.values(state.shifts || {}).forEach(sh => {
-        if (getShiftWeekKey(sh) !== weekKey) return;
-        const key = sh.driverKey;
-        if (!key) return;
+        if (getShiftWeekKey(sh) !== weekKey || !sh.driverKey) return;
         const carLabel = getCarLabel(state.cars?.[sh.carId], sh.carName || sh.plate || sh.carId);
-        if (!summaryMap.has(key)) {
-          summaryMap.set(key, {
-            driverKey: key,
-            driverName: sh.driverName || key,
-            carName: carLabel,
-            hours: 0,
-            hasUnsettled: false
-          });
+        if (!summaryMap.has(sh.driverKey)) {
+          summaryMap.set(sh.driverKey, { driverKey: sh.driverKey, driverName: sh.driverName || sh.driverKey, carName: carLabel, hours: 0, hasUnsettled: false });
         }
-        const entry = summaryMap.get(key);
+        const entry = summaryMap.get(sh.driverKey);
         entry.hours += Number(sh.hours || 0);
         if (!sh.settled) entry.hasUnsettled = true;
       });
 
       const list = [...summaryMap.values()];
-      document.getElementById("driversCount").textContent = list.length ? `(${list.length})` : "";
-
-      const cards = list.map(entry => {
+      document.getElementById("driversCards").innerHTML = list.map(entry => {
         const archived = state.archives?.[weekKey]?.[entry.driverKey];
         const [carId, shift] = entry.driverKey.split("_");
         const car = state.cars?.[carId] || {};
         const slot = shift === "day" ? car.dayDriver : car.nightDriver;
         const rate = archived ? Number(archived.rate) : Number(slot?.rate || state.settings?.defaultRate || 1000);
         const bonus = archived ? Number(archived.bonus || 0) : Number(state.adjustments?.[weekKey]?.[entry.driverKey]?.bonus || 0);
-
         let advancesSum = 0;
         Object.values(state.advances || {}).forEach(a => {
           const aw = a.weekKey || getWeekKey(a.createdAt || Date.now());
-          if (a.driverKey === entry.driverKey && aw === weekKey && a.status === "approved") {
-            advancesSum += Number(a.amount || 0);
-          }
+          if (a.driverKey === entry.driverKey && aw === weekKey && a.status === "approved") advancesSum += Number(a.amount || 0);
         });
-
-        const deferred = (!entry.hasUnsettled && archived)
-          ? Boolean(archived.deferredDeduction)
-          : isDeductionDeferred(weekKey, entry.driverKey);
-        const weeklyDeduction = (!entry.hasUnsettled && archived)
-          ? Number(archived.deductionsSum || 0)
-          : getDriverDeductionSum(entry.driverKey, "weekly", weekKey);
-
+        const deferred = (!entry.hasUnsettled && archived) ? Boolean(archived.deferredDeduction) : isDeductionDeferred(weekKey, entry.driverKey);
+        const weeklyDeduction = (!entry.hasUnsettled && archived) ? Number(archived.deductionsSum || 0) : getDriverDeductionSum(entry.driverKey, "weekly", weekKey);
         const salaryBeforeDeduction = Math.round(entry.hours * rate + bonus - advancesSum);
-        const salaryAfterDeduction = (!entry.hasUnsettled && archived)
-          ? Number(archived.net)
-          : Math.round(salaryBeforeDeduction - weeklyDeduction);
-
+        const salaryAfterDeduction = (!entry.hasUnsettled && archived) ? Number(archived.net) : Math.round(salaryBeforeDeduction - weeklyDeduction);
         const remainingDeduction = getDriverDeductionSum(entry.driverKey, "remaining");
 
         return `
@@ -1549,34 +1586,12 @@
             </div>
           </div>
         `;
-      });
-
-      document.getElementById("driversCards").innerHTML =
-        cards.join("") || `<div style="color:var(--muted);font-size:13px">لا توجد بيانات سائقين لعرضها</div>`;
+      }).join("") || `<div style="color:var(--muted);font-size:13px">لا توجد بيانات سائقين لعرضها</div>`;
     }
 
-    monitorLatency();
+    monitorConnection();
+    initSubscriptions();
     setInterval(renderActive, 60000);
-    rootRef.on("value", (snap) => {
-      const val = snap.val() || {};
-      state = {
-        cars: val.cars || {}, shifts: val.shifts || {}, activeShifts: val.activeShifts || {},
-        advances: val.advances || {}, deductions: val.deductions || {},
-        deferDeductions: val.deferDeductions || {}, chat: val.chat || {},
-        adjustments: val.adjustments || {}, archives: val.archives || {},
-        settings: val.settings || { defaultRate: 1000 }
-      };
-      document.getElementById("defaultRateInput").value = state.settings?.defaultRate || 1000;
-      populateDriverSelects();
-      renderCars();
-      renderActive();
-      renderFinance();
-      renderAdvances();
-      renderDeductions();
-      renderChat();
-      renderDriversCards();
-      cleanupOldWeekPhotos(false);
-    });
   </script>
 </body>
 </html>
