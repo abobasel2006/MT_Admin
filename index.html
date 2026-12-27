@@ -116,7 +116,7 @@
         </svg>
         <div>
           <h1 class="brand-title">MDT GROUP — لوحة تحكم الإدارة</h1>
-          <div class="brand-sub">الأستاذ: محمد الطويل •  </div>
+          <div class="brand-sub">الأستاذ: محمد الطويل • </div>
         </div>
       </div>
       <div class="top-controls">
@@ -284,32 +284,23 @@
     function findCurrentDriverIdForShift(rec) {
       if (!rec) return "";
       const drivers = getDriversMap();
-
-      if (rec.driverId && drivers.has(String(rec.driverId))) {
-        return String(rec.driverId);
-      }
-
+      if (rec.driverId && drivers.has(String(rec.driverId))) return String(rec.driverId);
       if (rec.carId && rec.shift) {
         const car = state.cars?.[rec.carId];
         const slot = rec.shift === "day" ? car?.dayDriver : car?.nightDriver;
-        if (slot?.name) {
-          return ensureDriverId(slot, `${rec.carId}_${rec.shift}`);
-        }
+        if (slot?.name) return ensureDriverId(slot, `${rec.carId}_${rec.shift}`);
       }
-
       if (rec.driverKey) {
         for (const [id, d] of drivers.entries()) {
           if (`${d.carId}_${d.shift}` === String(rec.driverKey)) return id;
         }
       }
-
       const targetName = normalizeDriverName(rec.driverName);
       if (targetName) {
         for (const [id, d] of drivers.entries()) {
           if (normalizeDriverName(d.name) === targetName) return id;
         }
       }
-
       return rec.driverId ? String(rec.driverId) : String(rec.driverKey || "");
     }
 
@@ -331,6 +322,10 @@
       const resolved = resolveRecordDriverId(rec, fallbackKey);
       if (resolved && resolved === driverId) return true;
       return String(rec.driverKey || fallbackKey || "") === getLegacyKeyFromDriverId(driverId);
+    }
+
+    function hasShiftPhotos(sh) {
+      return Boolean(sh?.hasStartPhoto || sh?.hasEndPhoto || sh?.startPhoto || sh?.endPhoto);
     }
 
     function notifyStatus(text) {
@@ -445,17 +440,51 @@
       const updates = {}; let cleanedCount = 0;
       isCleaningPhotos = true; if (btn) btn.disabled = true;
       try {
+        const photosSnap = await rootRef.child("shiftPhotos").once("value");
+        Object.entries(photosSnap.val() || {}).forEach(([id, p]) => {
+          const photoWeek = p?.weekKey || getShiftWeekKey(state.shifts?.[id] || {});
+          if (photoWeek && photoWeek < currentWeek) {
+            updates[`shiftPhotos/${id}`] = null;
+            if (state.shifts?.[id]) {
+              updates[`shifts/${id}/hasStartPhoto`] = false;
+              updates[`shifts/${id}/hasEndPhoto`] = false;
+              updates[`shifts/${id}/photosCleanedAt`] = Date.now();
+            }
+            cleanedCount++;
+          }
+        });
+
+        const tempPhotosSnap = await rootRef.child("activeShiftPhotos").once("value");
+        Object.entries(tempPhotosSnap.val() || {}).forEach(([carId, p]) => {
+          const act = state.activeShifts?.[carId];
+          const wk = p?.weekKey || (act ? getWeekKey(act.startTime || Date.now(), { shift: act.shift }) : "");
+          if (wk && wk < currentWeek) {
+            updates[`activeShiftPhotos/${carId}`] = null;
+            if (act) updates[`activeShifts/${carId}/hasStartPhoto`] = false;
+            cleanedCount++;
+          }
+        });
+
         const snap = await rootRef.child("shifts").once("value");
         Object.entries(snap.val() || {}).forEach(([id, sh]) => {
           if (getShiftWeekKey(sh) < currentWeek && (sh.startPhoto != null || sh.endPhoto != null)) {
-            updates[`shifts/${id}/startPhoto`] = null; updates[`shifts/${id}/endPhoto`] = null; updates[`shifts/${id}/photosCleanedAt`] = Date.now(); cleanedCount++;
+            updates[`shifts/${id}/startPhoto`] = null;
+            updates[`shifts/${id}/endPhoto`] = null;
+            updates[`shifts/${id}/hasStartPhoto`] = false;
+            updates[`shifts/${id}/hasEndPhoto`] = false;
+            updates[`shifts/${id}/photosCleanedAt`] = Date.now();
+            cleanedCount++;
           }
         });
+
         Object.entries(state.activeShifts || {}).forEach(([carId, act]) => {
           if (getWeekKey(act?.startTime || Date.now(), { shift: act?.shift }) < currentWeek && act?.startPhoto != null) {
-            updates[`activeShifts/${carId}/startPhoto`] = null; cleanedCount++;
+            updates[`activeShifts/${carId}/startPhoto`] = null;
+            updates[`activeShifts/${carId}/hasStartPhoto`] = false;
+            cleanedCount++;
           }
         });
+
         if (!cleanedCount) { if (manual) notifyStatus("لا توجد صور من أسابيع سابقة تحتاج إلى حذف."); return; }
         await rootRef.update(updates);
         if (manual) notifyStatus(`تم حذف صور ${cleanedCount} سجل من الأسابيع السابقة.`);
@@ -605,7 +634,7 @@
       const hours = Number(input); if (!Number.isFinite(hours) || hours === 0) return notifyStatus("أدخل عدداً صحيحاً غير صفر");
       const now = Date.now(), shiftId = rootRef.child("shifts").push().key, carLabel = getCarLabel(car, carId);
       const driverId = ensureDriverId(slot, `${carId}_${shift}`);
-      await rootRef.child(`shifts/${shiftId}`).set({ id: shiftId, carId, carName: carLabel, shift, driverId, driverKey: `${carId}_${shift}`, driverName: slot.name, weekKey: getWeekKey(now, { shift }), startTime: now, endTime: now, hours: Number(hours.toFixed(2)), startPhoto: null, endPhoto: null, manualHours: true, endedBy: "admin" });
+      await rootRef.child(`shifts/${shiftId}`).set({ id: shiftId, carId, carName: carLabel, shift, driverId, driverKey: `${carId}_${shift}`, driverName: slot.name, weekKey: getWeekKey(now, { shift }), startTime: now, endTime: now, hours: Number(hours.toFixed(2)), hasStartPhoto: false, hasEndPhoto: false, manualHours: true, endedBy: "admin" });
       notifyStatus(`تمت إضافة ${hours} ساعة للسائق ${slot.name}`);
     }
 
@@ -629,6 +658,11 @@
       if (activeFrom && activeFrom.shift === shift && (activeFrom.driverId === fixedDriverId || activeFrom.driverKey === `${fromCarId}_${shift}`)) {
         updates[`activeShifts/${fromCarId}`] = null;
         updates[`activeShifts/${toCarId}`] = { ...activeFrom, carId: toCarId, carName: getCarLabel(state.cars[toCarId], toCarId), shift: targetShift, driverId: fixedDriverId, driverKey: `${toCarId}_${targetShift}` };
+        const tempSnap = await rootRef.child(`activeShiftPhotos/${fromCarId}`).once("value");
+        if (tempSnap.exists()) {
+          updates[`activeShiftPhotos/${fromCarId}`] = null;
+          updates[`activeShiftPhotos/${toCarId}`] = tempSnap.val();
+        }
       }
       await rootRef.update(updates);
       notifyStatus(`تم نقل ${transferredDriver.name} مع الحفاظ على معرّفه الثابت`);
@@ -658,7 +692,20 @@
       const shiftId = rootRef.child("shifts").push().key, carLabel = getCarLabel(state.cars?.[carId], active.carName || active.plate || carId);
       const slot = active.shift === "day" ? state.cars?.[carId]?.dayDriver : state.cars?.[carId]?.nightDriver;
       const driverId = active.driverId || ensureDriverId(slot, `${carId}_${active.shift}`);
-      await rootRef.update({ [`shifts/${shiftId}`]: { id: shiftId, carId: active.carId, carName: carLabel, shift: active.shift, driverId, driverKey: active.driverKey || `${carId}_${active.shift}`, driverName: active.driverName, weekKey: getWeekKey(active.startTime || endTime, { shift: active.shift }), startTime: active.startTime, endTime, hours, startPhoto: active.startPhoto || null, endPhoto: null, endedBy: "admin" }, [`activeShifts/${carId}`]: null });
+      const weekKey = active.weekKey || getWeekKey(active.startTime || endTime, { shift: active.shift });
+
+      const tempSnap = await rootRef.child(`activeShiftPhotos/${carId}`).once("value");
+      const startPhoto = tempSnap.val()?.startPhoto || active.startPhoto || null;
+
+      const updates = {
+        [`shifts/${shiftId}`]: { id: shiftId, carId: active.carId, carName: carLabel, shift: active.shift, driverId, driverKey: active.driverKey || `${carId}_${active.shift}`, driverName: active.driverName, weekKey, startTime: active.startTime, endTime, hours, hasStartPhoto: Boolean(startPhoto), hasEndPhoto: false, endedBy: "admin" },
+        [`activeShifts/${carId}`]: null,
+        [`activeShiftPhotos/${carId}`]: null
+      };
+      if (startPhoto) {
+        updates[`shiftPhotos/${shiftId}`] = { weekKey, startPhoto, endPhoto: null, updatedAt: endTime };
+      }
+      await rootRef.update(updates);
       notifyStatus("تم إنهاء الوردية");
     }
 
@@ -677,10 +724,15 @@
     }
 
     async function openPhotos(shiftId, driverName) {
-      const sh = (await rootRef.child(`shifts/${shiftId}`).once("value")).val() || {};
-      if (!sh.startPhoto && !sh.endPhoto) return notifyStatus("تم حذف صور هذا الأسبوع أو لم تُرفع صور.");
+      const snap = await rootRef.child(`shiftPhotos/${shiftId}`).once("value");
+      let photos = snap.val() || {};
+      if (!photos.startPhoto && !photos.endPhoto) {
+        const legacy = (await rootRef.child(`shifts/${shiftId}`).once("value")).val() || {};
+        photos = { startPhoto: legacy.startPhoto || "", endPhoto: legacy.endPhoto || "" };
+      }
+      if (!photos.startPhoto && !photos.endPhoto) return notifyStatus("تم حذف صور هذا الأسبوع أو لم تُرفع صور.");
       document.getElementById("modalTitle").textContent = `صور العدادات — ${driverName}`;
-      document.getElementById("modalStartImg").src = sh.startPhoto || ""; document.getElementById("modalEndImg").src = sh.endPhoto || "";
+      document.getElementById("modalStartImg").src = photos.startPhoto || ""; document.getElementById("modalEndImg").src = photos.endPhoto || "";
       document.getElementById("photoModal").classList.remove("hidden");
     }
     function closeModal() { document.getElementById("photoModal").classList.add("hidden"); }
@@ -747,7 +799,7 @@
         groups[driverId].shiftCars.add(carLabel);
         groups[driverId].hours += Number(sh.hours || 0);
         if (!sh.settled) groups[driverId].hasUnsettled = true;
-        if (sh.startPhoto || sh.endPhoto) groups[driverId].photoShiftId = sh.id;
+        if (hasShiftPhotos(sh)) groups[driverId].photoShiftId = sh.id;
       });
       let sumHours = 0, sumGross = 0, sumAdvances = 0, sumDeductions = 0, sumNet = 0;
       const rows = Object.values(groups).map(g => {
@@ -772,7 +824,7 @@
       document.getElementById("shiftsLogTable").innerHTML = [...weekShifts].sort((a,b) => (b.startTime||0)-(a.startTime||0)).map(sh => {
         const carLabel = getCarLabel(state.cars?.[sh.carId], sh.carName || sh.plate || sh.carId);
         const badge = sh.manualHours ? `<span class="pill">يدوي</span>` : (sh.settled ? `<span class="pill done">مؤرشف</span>` : `<span class="pill">مفتوح</span>`);
-        return `<tr><td data-label="السائق">${sh.driverName}</td><td data-label="السيارة">${carLabel}</td><td data-label="الشفت">${sh.shift === "day" ? "نهاري" : "ليلي"}</td><td data-label="وقت البدء">${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.startTime)}</td><td data-label="وقت الانتهاء">${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.endTime)}</td><td data-label="الساعات">${Number(sh.hours || 0).toFixed(2)}</td><td data-label="الحالة">${badge}</td><td data-label="العدادات">${(sh.startPhoto||sh.endPhoto) ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(sh.id)},${JSON.stringify(sh.driverName)})'>عرض</button>` : `<span style="color:var(--text-muted)">محذوفة</span>`}</td></tr>`;
+        return `<tr><td data-label="السائق">${sh.driverName}</td><td data-label="السيارة">${carLabel}</td><td data-label="الشفت">${sh.shift === "day" ? "نهاري" : "ليلي"}</td><td data-label="وقت البدء">${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.startTime)}</td><td data-label="وقت الانتهاء">${sh.manualHours ? "إضافة يدوية" : formatDateTime(sh.endTime)}</td><td data-label="الساعات">${Number(sh.hours || 0).toFixed(2)}</td><td data-label="الحالة">${badge}</td><td data-label="العدادات">${hasShiftPhotos(sh) ? `<button class="btn-ghost" onclick='openPhotos(${JSON.stringify(sh.id)},${JSON.stringify(sh.driverName)})'>عرض</button>` : `<span style="color:var(--text-muted)">محذوفة</span>`}</td></tr>`;
       }).join("") || `<tr><td colspan="8" class="td-empty">لا توجد ورديات</td></tr>`;
     }
 
