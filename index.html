@@ -72,6 +72,7 @@
     .photos img { width: 100%; max-height: 55vh; object-fit: contain; background: var(--input-bg); border-radius: var(--radius-md); border: 1px solid var(--border); }
     .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .bonus-input, .rate-cell-input { width: 98px !important; }
+    .pass-input { min-width: 150px; max-width: 210px; }
     .summary-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2); }
     .summary-box { background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; }
     .summary-box small { color: var(--text-muted); display: block; font-size: 12px; }
@@ -100,7 +101,7 @@
       table.responsive-cards td.td-stack { flex-direction: column; align-items: stretch; }
       table.responsive-cards td.td-empty { justify-content: center; }
       table.responsive-cards td.td-empty::before { display: none; }
-      .bonus-input, .rate-cell-input { width: 100% !important; }
+      .bonus-input, .rate-cell-input, .pass-input { width: 100% !important; max-width: none; }
     }
   </style>
 </head>
@@ -133,6 +134,7 @@
       <button class="tab" data-t="deductions" onclick="switchTab('deductions')">الخصومات <span id="dedCount" class="tabular"></span></button>
       <button class="tab" data-t="chat" onclick="switchTab('chat')">الدردشة</button>
       <button class="tab" data-t="drivers" onclick="switchTab('drivers')">ملخص السائقين <span id="driversCount" class="tabular"></span></button>
+      <button class="tab" data-t="accounts" onclick="switchTab('accounts')">الحسابات <span id="accountsCount" class="tabular"></span></button>
     </nav>
 
     <section id="tab-cars" class="card">
@@ -216,6 +218,29 @@
     <section id="tab-drivers" class="card hidden">
       <div class="section-head"><h2 class="section-title">ملخص السائقين</h2><div id="driversWeekLabel" class="tabular" style="font-size:12px;color:var(--accent)"></div></div>
       <div id="driversCards" class="drivers-cards-grid tabular"></div>
+    </section>
+
+    <section id="tab-accounts" class="card hidden">
+      <div class="section-head">
+        <h2 class="section-title">حسابات وكلمات مرور السائقين</h2>
+        <div style="font-size:12px;color:var(--text-muted)">يمكنك تعيين أو تغيير كلمة السر لأي سائق في أي وقت، أو إلغاؤها بتركها فارغة</div>
+      </div>
+      <div class="table-wrap">
+        <table class="responsive-cards tabular">
+          <thead>
+            <tr>
+              <th>السائق</th>
+              <th>السيارة</th>
+              <th>الشفت</th>
+              <th>الهاتف</th>
+              <th>الحالة</th>
+              <th>كلمة السر الجديدة</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="accountsTable"></tbody>
+        </table>
+      </div>
     </section>
   </div>
 
@@ -346,6 +371,7 @@
         else if (activeTabName === "deductions") renderDeductions();
         else if (activeTabName === "chat") renderChat();
         else if (activeTabName === "drivers") renderDriversCards();
+        else if (activeTabName === "accounts") renderAccounts();
       });
     }
 
@@ -384,11 +410,11 @@
         const label = getCarLabel(c, carId);
         if (c.dayDriver?.name) {
           const driverId = ensureDriverId(c.dayDriver, `${carId}_day`);
-          drivers.set(driverId, { driverId, name: c.dayDriver.name, carId, shift: "day", carName: label, rate: c.dayDriver.rate });
+          drivers.set(driverId, { driverId, name: c.dayDriver.name, phone: c.dayDriver.phone || "", password: String(c.dayDriver.password || ""), carId, shift: "day", carName: label, rate: c.dayDriver.rate });
         }
         if (c.nightDriver?.name) {
           const driverId = ensureDriverId(c.nightDriver, `${carId}_night`);
-          drivers.set(driverId, { driverId, name: c.nightDriver.name, carId, shift: "night", carName: label, rate: c.nightDriver.rate });
+          drivers.set(driverId, { driverId, name: c.nightDriver.name, phone: c.nightDriver.phone || "", password: String(c.nightDriver.password || ""), carId, shift: "night", carName: label, rate: c.nightDriver.rate });
         }
       });
       return drivers;
@@ -502,7 +528,7 @@
     function switchTab(name) {
       activeTabName = name;
       document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.t === name));
-      ["cars", "active", "finance", "advances", "deductions", "chat", "drivers"].forEach(k => document.getElementById(`tab-${k}`).classList.toggle("hidden", k !== name));
+      ["cars", "active", "finance", "advances", "deductions", "chat", "drivers", "accounts"].forEach(k => document.getElementById(`tab-${k}`).classList.toggle("hidden", k !== name));
       scheduleRender();
     }
 
@@ -545,6 +571,7 @@
       document.getElementById("dedCount").textContent = activeDed ? `(${activeDed})` : "";
       const driversCount = getDriversMap().size;
       document.getElementById("driversCount").textContent = driversCount ? `(${driversCount})` : "";
+      document.getElementById("accountsCount").textContent = driversCount ? `(${driversCount})` : "";
       let overdue = 0;
       Object.values(state.activeShifts || {}).forEach(a => { if ((Date.now() - a.startTime) / 3600000 >= OVERDUE_WARN_HOURS) overdue++; });
       document.getElementById("activeAlertCount").textContent = overdue ? `(${overdue})` : "";
@@ -560,8 +587,8 @@
       const id = rootRef.child("cars").push().key, defRate = state.settings?.defaultRate || 1000;
       await rootRef.child(`cars/${id}`).set({
         id, name,
-        dayDriver: { name: dayName, phone: dayPhone, rate: defRate, driverId: dayName ? ensureDriverId({ name: dayName, phone: dayPhone }, `${id}_day`) : "" },
-        nightDriver: { name: nightName, phone: nightPhone, rate: defRate, driverId: nightName ? ensureDriverId({ name: nightName, phone: nightPhone }, `${id}_night`) : "" }
+        dayDriver: { name: dayName, phone: dayPhone, password: "", rate: defRate, driverId: dayName ? ensureDriverId({ name: dayName, phone: dayPhone }, `${id}_day`) : "" },
+        nightDriver: { name: nightName, phone: nightPhone, password: "", rate: defRate, driverId: nightName ? ensureDriverId({ name: nightName, phone: nightPhone }, `${id}_night`) : "" }
       });
       ["carName", "dayName", "dayPhone", "nightName", "nightPhone"].forEach(i => document.getElementById(i).value = "");
       notifyStatus("تمت إضافة السيارة");
@@ -590,8 +617,8 @@
       const nightName = document.getElementById("editNightName").value.trim(), nightPhone = document.getElementById("editNightPhone").value.trim();
       const existingDayId = car.dayDriver?.driverId ? String(car.dayDriver.driverId) : "";
       const existingNightId = car.nightDriver?.driverId ? String(car.nightDriver.driverId) : "";
-      const dayDriver = { name: dayName, phone: dayPhone, rate: Number(document.getElementById("editDayRate").value) || defRate, driverId: dayName ? (existingDayId || ensureDriverId({ name: dayName, phone: dayPhone }, `${carId}_day`)) : "" };
-      const nightDriver = { name: nightName, phone: nightPhone, rate: Number(document.getElementById("editNightRate").value) || defRate, driverId: nightName ? (existingNightId || ensureDriverId({ name: nightName, phone: nightPhone }, `${carId}_night`)) : "" };
+      const dayDriver = { name: dayName, phone: dayPhone, password: dayName ? String(car.dayDriver?.password || "") : "", rate: Number(document.getElementById("editDayRate").value) || defRate, driverId: dayName ? (existingDayId || ensureDriverId({ name: dayName, phone: dayPhone }, `${carId}_day`)) : "" };
+      const nightDriver = { name: nightName, phone: nightPhone, password: nightName ? String(car.nightDriver?.password || "") : "", rate: Number(document.getElementById("editNightRate").value) || defRate, driverId: nightName ? (existingNightId || ensureDriverId({ name: nightName, phone: nightPhone }, `${carId}_night`)) : "" };
       const updates = { [`cars/${carId}/name`]: name, [`cars/${carId}/dayDriver`]: dayDriver, [`cars/${carId}/nightDriver`]: nightDriver };
       const active = state.activeShifts?.[carId];
       if (active) {
@@ -611,7 +638,7 @@
       const rateInput = prompt(`تعديل أجر الساعة:`, String(slot.rate || defRate)); if (rateInput === null) return;
       const cleanName = nameInput.trim();
       const preservedId = slot.driverId ? String(slot.driverId) : "";
-      const updatedSlot = { name: cleanName, phone: phoneInput.trim(), rate: Number(rateInput) || defRate, driverId: cleanName ? (preservedId || ensureDriverId({ name: cleanName, phone: phoneInput.trim() }, `${carId}_${shift}`)) : "" };
+      const updatedSlot = { name: cleanName, phone: phoneInput.trim(), password: cleanName ? String(slot.password || "") : "", rate: Number(rateInput) || defRate, driverId: cleanName ? (preservedId || ensureDriverId({ name: cleanName, phone: phoneInput.trim() }, `${carId}_${shift}`)) : "" };
       const updates = { [`cars/${carId}/${shift}Driver`]: updatedSlot };
       const active = state.activeShifts?.[carId];
       if (active && active.shift === shift && updatedSlot.name) { updates[`activeShifts/${carId}/driverName`] = updatedSlot.name; updates[`activeShifts/${carId}/driverId`] = updatedSlot.driverId; }
@@ -624,7 +651,7 @@
       const car = state.cars?.[carId], slot = shift === "day" ? car?.dayDriver : car?.nightDriver;
       if (!slot?.name) return notifyStatus("لا يوجد سائق مسجل في هذا الشفت");
       if (!confirm(`حذف السائق (${slot.name}) من الشفت ${shift === "day" ? "النهاري" : "الليلي"}؟`)) return;
-      await rootRef.child(`cars/${carId}/${shift}Driver`).set({ name: "", phone: "", rate: state.settings?.defaultRate || 1000, driverId: "" });
+      await rootRef.child(`cars/${carId}/${shift}Driver`).set({ name: "", phone: "", password: "", rate: state.settings?.defaultRate || 1000, driverId: "" });
     }
 
     async function addDriverHours(carId, shift) {
@@ -649,10 +676,10 @@
       const fromCar = state.cars[fromCarId], sourceSlot = shift === "day" ? fromCar.dayDriver : fromCar.nightDriver;
       if (!sourceSlot?.name) return notifyStatus("لا يوجد سائق للنقل");
       const fixedDriverId = sourceSlot.driverId ? String(sourceSlot.driverId) : ensureDriverId(sourceSlot, `${fromCarId}_${shift}`);
-      const transferredDriver = { ...sourceSlot, driverId: fixedDriverId };
+      const transferredDriver = { ...sourceSlot, password: String(sourceSlot.password || ""), driverId: fixedDriverId };
       const updates = {
         [`cars/${toCarId}/${targetShift}Driver`]: transferredDriver,
-        [`cars/${fromCarId}/${shift}Driver`]: { name: "", phone: "", rate: state.settings?.defaultRate || 1000, driverId: "" }
+        [`cars/${fromCarId}/${shift}Driver`]: { name: "", phone: "", password: "", rate: state.settings?.defaultRate || 1000, driverId: "" }
       };
       const activeFrom = state.activeShifts?.[fromCarId];
       if (activeFrom && activeFrom.shift === shift && (activeFrom.driverId === fixedDriverId || activeFrom.driverKey === `${fromCarId}_${shift}`)) {
@@ -685,6 +712,42 @@
     }
 
     async function setDriverRate(carId, shift, val) { await rootRef.child(`cars/${carId}/${shift}Driver/rate`).set(Number(val) || 1000); }
+
+    async function saveAccountPassword(carId, shift, inputId) {
+      const car = state.cars?.[carId];
+      const slot = shift === "day" ? car?.dayDriver : car?.nightDriver;
+      if (!slot?.name) return notifyStatus("لا يوجد سائق مسجل في هذا الشفت");
+      const input = document.getElementById(inputId);
+      const nextPass = String(input?.value || "").trim();
+      await rootRef.child(`cars/${carId}/${shift}Driver/password`).set(nextPass);
+      notifyStatus(nextPass ? `تم حفظ كلمة سر ${slot.name}` : `تم إلغاء كلمة سر ${slot.name}`);
+    }
+
+    async function clearAccountPassword(carId, shift) {
+      const car = state.cars?.[carId];
+      const slot = shift === "day" ? car?.dayDriver : car?.nightDriver;
+      if (!slot?.name) return;
+      await rootRef.child(`cars/${carId}/${shift}Driver/password`).set("");
+      notifyStatus(`تم إلغاء كلمة سر ${slot.name}`);
+    }
+
+    function renderAccounts() {
+      const drivers = [...getDriversMap().values()].sort((a, b) => a.name.localeCompare(b.name, "ar"));
+      const rows = drivers.map((d, idx) => {
+        const inputId = `accPass_${idx}`;
+        const hasPass = Boolean(d.password);
+        return `<tr>
+          <td data-label="السائق"><strong>${d.name}</strong></td>
+          <td data-label="السيارة">${d.carName}</td>
+          <td data-label="الشفت">${d.shift === "day" ? "نهاري" : "ليلي"}</td>
+          <td data-label="الهاتف">${d.phone || "—"}</td>
+          <td data-label="الحالة">${hasPass ? `<span class="pill done">رمز: ${d.password}</span>` : `<span class="pill warn">بدون رمز</span>`}</td>
+          <td data-label="كلمة السر الجديدة"><input id="${inputId}" class="pass-input" type="text" value="${d.password}" placeholder="أدخل كلمة السر" onkeydown="if(event.key==='Enter')saveAccountPassword('${d.carId}','${d.shift}','${inputId}')" /></td>
+          <td data-label="إجراءات" class="td-stack"><div class="actions"><button class="btn-gold" onclick="saveAccountPassword('${d.carId}','${d.shift}','${inputId}')">حفظ</button>${hasPass ? `<button class="btn-err" onclick="clearAccountPassword('${d.carId}','${d.shift}')">إلغاء الرمز</button>` : ""}</div></td>
+        </tr>`;
+      }).join("");
+      document.getElementById("accountsTable").innerHTML = rows || `<tr><td colspan="7" class="td-empty">لا يوجد سائقون مسجلون</td></tr>`;
+    }
 
     async function adminEndShift(carId) {
       const active = state.activeShifts?.[carId]; if (!active) return;
